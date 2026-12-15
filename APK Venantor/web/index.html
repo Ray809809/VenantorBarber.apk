@@ -1,0 +1,1932 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>VENATOR — Tablet Barber POS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --black: #0a0a0a;
+      --white: #ffffff;
+      --bg: #f4f4f2;
+      --muted: #52525b;
+      --shadow: 4px 4px 0px #0a0a0a;
+      --shadow-sm: 2px 2px 0px #0a0a0a;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      background: #141416;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px);
+      background-size: 14px 14px;
+      color: var(--black);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+
+    /* Tablet Shell */
+    .tablet-shell {
+      width: 100%;
+      max-width: 1200px;
+      height: 770px;
+      max-height: 94vh;
+      background-color: var(--white);
+      background-image: radial-gradient(rgba(10, 10, 10, 0.08) 1px, transparent 1px);
+      background-size: 8px 8px;
+      border-radius: 34px;
+      border: 8px solid #18181b;
+      box-shadow:
+        0 0 0 2px rgba(255, 255, 255, 0.14),
+        0 30px 80px rgba(0, 0, 0, 0.72);
+      display: flex;
+      flex-direction: row;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Left Sidebar Menu */
+    .sidebar {
+      width: 248px;
+      background: var(--white);
+      border-right: 2.5px solid var(--black);
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      flex-shrink: 0;
+      z-index: 15;
+    }
+
+    .sidebar-top { display: flex; flex-direction: column; gap: 16px; }
+
+    .brand-box {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 4px 6px 12px;
+      border-bottom: 2px dashed rgba(10, 10, 10, 0.2);
+    }
+
+    /* Glitch Logo */
+    .glitch-logo {
+      position: relative;
+      width: 160px;
+      height: 50px;
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    .glitch-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: left center;
+      mix-blend-mode: multiply;
+      display: block;
+    }
+
+    .glitch-logo .gl-slice {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: left center;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    .glitch-logo .gl-top { animation: glitch-top 3.2s infinite steps(1); }
+    .glitch-logo .gl-bottom { animation: glitch-bottom 3.2s infinite steps(1); }
+
+    @keyframes glitch-top {
+      0%, 86%, 100% { opacity: 0; transform: translate(0, 0); clip-path: inset(0 0 0 0); }
+      87% { opacity: 0.92; transform: translate(-4px, -1px); clip-path: inset(8% 0 58% 0); filter: contrast(1.8); }
+      89% { opacity: 0.88; transform: translate(5px, 1px); clip-path: inset(25% 0 42% 0); }
+      91% { opacity: 0.92; transform: translate(-3px, 0); clip-path: inset(5% 0 65% 0); }
+      93% { opacity: 0; transform: translate(0, 0); }
+    }
+
+    @keyframes glitch-bottom {
+      0%, 86%, 100% { opacity: 0; transform: translate(0, 0); clip-path: inset(0 0 0 0); }
+      88% { opacity: 0.92; transform: translate(4px, 1px); clip-path: inset(52% 0 12% 0); filter: contrast(1.8); }
+      90% { opacity: 0.88; transform: translate(-5px, -1px); clip-path: inset(62% 0 6% 0); }
+      92% { opacity: 0.92; transform: translate(3px, 0); clip-path: inset(44% 0 22% 0); }
+      94% { opacity: 0; transform: translate(0, 0); }
+    }
+
+    .menu-list { display: flex; flex-direction: column; gap: 6px; }
+
+    .menu-btn {
+      width: 100%;
+      border: 2px solid transparent;
+      background: transparent;
+      color: var(--black);
+      border-radius: 14px;
+      padding: 10px 13px;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.2s var(--ease);
+    }
+
+    .menu-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2.1;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+
+    .menu-btn:hover { background: var(--bg); border-color: rgba(10, 10, 10, 0.22); }
+    .menu-btn.active {
+      background: var(--black);
+      color: var(--white);
+      border-color: var(--black);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .sidebar-bottom {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-top: 2px dashed rgba(10, 10, 10, 0.2);
+      padding-top: 12px;
+    }
+
+    .sidebar-actions { display: flex; gap: 6px; }
+
+    /* Right Workspace */
+    .main-area { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+
+    .topbar {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      padding: 15px 24px;
+      border-bottom: 2.5px solid var(--black);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .page-heading {
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      text-transform: uppercase;
+    }
+
+    .content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .content::-webkit-scrollbar { width: 6px; }
+    .content::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.22); border-radius: 999px; }
+
+    .view-enter { animation: viewFadeSlide 0.28s var(--ease) both; }
+
+    @keyframes viewFadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .toast-pill {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-90px) scale(0.92);
+      background: var(--black);
+      color: var(--white);
+      border: 2px solid var(--black);
+      padding: 9px 20px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      z-index: 60;
+      transition: transform 0.32s var(--ease), opacity 0.2s ease;
+      opacity: 0;
+      white-space: nowrap;
+    }
+
+    .toast-pill.show { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
+
+    @media (max-width: 820px) {
+      body { padding: 0; background: var(--white); align-items: stretch; }
+      .tablet-shell {
+        flex-direction: column;
+        height: 100vh;
+        max-height: none;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+      }
+      .sidebar { width: 100%; border-right: none; border-bottom: 2.5px solid var(--black); padding: 12px 14px; gap: 10px; }
+      .sidebar-top { gap: 10px; }
+      .brand-box { flex-direction: row; align-items: center; justify-content: space-between; padding-bottom: 8px; }
+      .menu-list { flex-direction: row; overflow-x: auto; padding-bottom: 2px; }
+      .menu-btn { width: auto; white-space: nowrap; padding: 8px 12px; font-size: 12px; }
+      .sidebar-bottom { flex-direction: row; align-items: center; justify-content: space-between; padding-top: 8px; }
+      .content { padding: 14px; }
+    }
+
+    /* Grids */
+    .pos-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .kasir-3grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 920px) {
+      .pos-grid { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--white);
+      border: 2.5px solid var(--black);
+      border-radius: 22px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .panel-title {
+      font-size: 14px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tag-pill {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1.8px solid var(--black);
+      background: var(--white);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .tag-pill.dark { background: var(--black); color: var(--white); }
+
+    .pill-btn {
+      border: 2px solid var(--black);
+      background: var(--white);
+      color: var(--black);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.14s var(--ease), box-shadow 0.14s var(--ease);
+    }
+
+    .pill-btn:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--black); }
+
+    /* Hero Financial Card */
+    .hero-manga {
+      background-color: var(--white);
+      background-image: repeating-conic-gradient(
+        from 0deg at 80% 40%,
+        rgba(10, 10, 10, 0.04) 0deg 2deg,
+        transparent 2deg 9deg
+      );
+      border: 2.5px solid var(--black);
+      border-radius: 22px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .hero-amount {
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: -0.8px;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 2px 2px 0px rgba(10, 10, 10, 0.16);
+      line-height: 1.1;
+    }
+
+    .split-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      border-top: 2px dashed rgba(10, 10, 10, 0.25);
+      padding-top: 14px;
+    }
+
+    .split-box {
+      background: var(--bg);
+      border: 2px solid var(--black);
+      border-radius: 16px;
+      padding: 12px 13px;
+    }
+
+    .split-box.dark { background: var(--black); color: var(--white); }
+
+    .split-lbl {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      opacity: 0.78;
+    }
+
+    .split-val {
+      font-size: 17px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      margin-top: 3px;
+      white-space: nowrap;
+    }
+
+    .barbers-3grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .barbers-3grid, .split-grid { grid-template-columns: 1fr; }
+    }
+
+    .barber-stat-card {
+      background: var(--white);
+      border: 2px solid var(--black);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .pct-badge {
+      font-size: 12px;
+      font-weight: 800;
+      background: var(--black);
+      color: var(--white);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--white);
+      border: 1.8px solid var(--black);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill { height: 100%; background: var(--black); transition: width 0.45s var(--ease); }
+
+    .mini-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* Selectors */
+    .select-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .service-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+
+    @media (max-width: 720px) {
+      .service-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .pick-btn {
+      border: 2px solid var(--black);
+      background: var(--white);
+      color: var(--black);
+      border-radius: 14px;
+      padding: 10px 8px;
+      text-align: center;
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.15s var(--ease);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .pick-btn:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--black); }
+    .pick-btn.selected { background: var(--black); color: var(--white); }
+
+    .addon-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .addon-chip {
+      border: 1.8px solid var(--black);
+      background: var(--white);
+      color: var(--black);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s var(--ease);
+    }
+
+    .addon-chip.selected {
+      background: var(--black);
+      color: var(--white);
+    }
+
+    .qris-box {
+      border: 2px dashed var(--black);
+      border-radius: 14px;
+      padding: 10px 12px;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .qris-thumb {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      border: 2px solid var(--black);
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+
+    .pick-title { font-size: 12.5px; font-weight: 700; }
+    .pick-sub { font-size: 11px; font-weight: 600; opacity: 0.78; white-space: nowrap; }
+
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; }
+    .field input, .field select {
+      padding: 10px 12px;
+      border: 2px solid var(--black);
+      border-radius: 14px;
+      font-size: 13px;
+      font-weight: 600;
+      background: var(--bg);
+      color: var(--black);
+      outline: none;
+    }
+    .field input:focus, .field select:focus { background: var(--white); }
+
+    .cta-btn {
+      width: 100%;
+      border: 2.5px solid var(--black);
+      background: var(--black);
+      color: var(--white);
+      border-radius: 999px;
+      padding: 13px 18px;
+      font-size: 13px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      transition: transform 0.14s var(--ease), box-shadow 0.14s var(--ease);
+    }
+
+    .cta-btn:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--black); }
+
+    /* Transaction Items (Zero Awkward Wrapping) */
+    .tx-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .tx-item {
+      background: var(--white);
+      border: 2px solid var(--black);
+      border-radius: 16px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .tx-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .tx-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tx-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tx-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .tx-price {
+      font-size: 13.5px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+    .btn-sm {
+      border: 1.8px solid var(--black);
+      background: var(--white);
+      color: var(--black);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-sm:hover { background: var(--black); color: var(--white); }
+
+    /* Modal */
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(10, 10, 10, 0.5);
+      backdrop-filter: blur(5px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.24s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 40;
+    }
+
+    .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--white);
+      border: 3px solid var(--black);
+      border-radius: 26px;
+      padding: 20px;
+      box-shadow: 6px 6px 0px var(--black);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transform: scale(0.95);
+      transition: transform 0.25s var(--ease);
+    }
+
+    .sheet-backdrop.open .modal-card { transform: scale(1); }
+
+    /* Toggle Switch */
+    .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; cursor: pointer; inset: 0;
+      background: var(--white); border: 2px solid var(--black); border-radius: 999px; transition: 0.2s;
+    }
+    .slider:before {
+      position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px;
+      background: var(--black); border-radius: 50%; transition: 0.2s;
+    }
+    input:checked + .slider { background: var(--black); }
+    input:checked + .slider:before { background: var(--white); transform: translateX(20px); }
+  </style>
+</head>
+<body>
+  <div class="tablet-shell">
+    <div class="toast-pill" id="toastPill"></div>
+
+    <!-- LEFT SIDEBAR MENU -->
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand-box">
+          <div class="glitch-logo" title="VENATOR HAIR STUDIO">
+            <img src="logo.png" alt="VENATOR HAIR STUDIO" />
+            <img src="logo.png" alt="" class="gl-slice gl-top" aria-hidden="true" />
+            <img src="logo.png" alt="" class="gl-slice gl-bottom" aria-hidden="true" />
+          </div>
+          <span class="tag-pill dark" style="width:fit-content;">Tablet POS &bull; 60/40</span>
+        </div>
+
+        <nav class="menu-list">
+          <button class="menu-btn active" data-tab="kasir" onclick="switchTab('kasir')">
+            <svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/></svg>
+            <span>Pelayanan / Kasir</span>
+          </button>
+          <button class="menu-btn" data-tab="keuangan" onclick="switchTab('keuangan')">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <span>Keuangan &amp; %</span>
+          </button>
+          <button class="menu-btn" data-tab="rekap" onclick="switchTab('rekap')">
+            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span>Rekap Laporan</span>
+          </button>
+          <button class="menu-btn" data-tab="barbers" onclick="switchTab('barbers')">
+            <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+            <span>3 Kapster</span>
+          </button>
+          <button class="menu-btn" data-tab="services" onclick="switchTab('services')">
+            <svg viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>
+            <span>Daftar Menu</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-bottom">
+        <span class="tag-pill" id="connStatusTag" style="text-align:center;">Mode Tablet Lokal</span>
+        <div class="sidebar-actions" id="itSidebarActions" style="display:none;">
+          <button class="pill-btn" id="btnApi" style="flex:1;" onclick="openSupabaseModal()">API</button>
+          <button class="pill-btn" id="btnReset" style="flex:1;" onclick="resetDemo()">Reset</button>
+        </div>
+        <button class="pill-btn" style="width:100%;" onclick="logout()">Keluar</button>
+      </div>
+    </aside>
+
+    <!-- RIGHT WORKSPACE -->
+    <div class="main-area">
+      <div class="topbar">
+        <h1 class="page-heading" id="pageHeading">Pelayanan / Kasir</h1>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="tag-pill" id="liveClockTag">--:--:--</span>
+          <span class="tag-pill dark" id="realtimeTag">&#9679; REALTIME</span>
+          <span class="tag-pill" id="topOmzetTag">Masuk Toko: Rp 0</span>
+        </div>
+      </div>
+
+      <div class="content" id="mainContent"></div>
+    </div>
+
+    <!-- Modal -->
+    <div class="sheet-backdrop" id="sheetBackdrop" onclick="if(event.target.id==='sheetBackdrop') closeModal()">
+      <div class="modal-card" id="modalBox"></div>
+    </div>
+  </div>
+
+  <script>
+    const SALARY_RATE = 0.60;
+    const SHOP_RATE = 0.40;
+
+    const DEFAULT_DATA = {
+      barbers: [
+        { id: "b1", name: "Rizky", specialty: "Haircut & Perming", phone: "081234567890", is_active: true, rating: 4.9 },
+        { id: "b2", name: "Dimas", specialty: "Haircut & Colour", phone: "081298765432", is_active: true, rating: 4.8 },
+        { id: "b3", name: "Bagas", specialty: "Cornrow & Styling", phone: "081355566677", is_active: true, rating: 4.7 }
+      ],
+      services: [
+        { id: "s1", name: "Haircut", price: 25000, duration_minutes: 30 },
+        { id: "s2", name: "Haircut & Shave", price: 30000, duration_minutes: 35 },
+        { id: "s3", name: "Haircut & Wash", price: 35000, duration_minutes: 40 },
+        { id: "s4", name: "Haircut, Shave & Wash", price: 40000, duration_minutes: 45 },
+        { id: "s5", name: "Perming", price: 250000, duration_minutes: 90 },
+        { id: "s6", name: "Hairlight", price: 250000, duration_minutes: 90 },
+        { id: "s7", name: "FullColour", price: 350000, duration_minutes: 120 },
+        { id: "s8", name: "Cornrow", price: 450000, duration_minutes: 150 }
+      ],
+      retailItems: [
+        { id: "p1", name: "Clay 30g", price: 30000, category: "Product" },
+        { id: "p2", name: "Clay 60g", price: 45000, category: "Product" },
+        { id: "p3", name: "WaterBase (30K)", price: 30000, category: "Product" },
+        { id: "p4", name: "WaterBase (45K)", price: 45000, category: "Product" },
+        { id: "p5", name: "HairPowder", price: 35000, category: "Product" },
+        { id: "p6", name: "HairCream", price: 35000, category: "Product" },
+        { id: "p7", name: "HairVitamin", price: 35000, category: "Product" },
+        { id: "d1", name: "Minuman", price: 5000, category: "Minum" }
+      ],
+      bookings: [],
+      retailSales: []
+    };
+
+    const TAB_TITLES = {
+      kasir: "Pelayanan / Kasir (Cukur & Product)",
+      keuangan: "Keuangan & Persentase",
+      rekap: "Rekap Laporan Transaksi",
+      barbers: "Kelola 3 Kapster",
+      services: "Daftar Menu & Harga"
+    };
+
+    const ADMIN_ACCOUNTS = {
+      younotelse: { role: "it", pw: "ray123" },
+      admin123: { role: "rekap", pw: "admin123" }
+    };
+
+    let currentRole = sessionStorage.getItem("venantor_admin_role") || "";
+    let currentTab = "kasir";
+    let state = loadState();
+    let selectedBarberId = "";
+    let selectedServiceId = "";
+    let selectedRetailIds = [];
+    let selectedPaymentMethod = "";
+    let qrisProofDataUrl = "";
+    let historyFilterBarber = "all";
+    let rekapDateFilter = new Date().toISOString().slice(0, 10);
+    let rekapShowAllDates = false;
+    let supabaseConfig = JSON.parse(localStorage.getItem("venantor_supabase") || '{"url":"","key":""}');
+    let toastTimer = null;
+
+    function updateLiveClock() {
+      const now = new Date();
+      const dateStr = now.toLocaleDateString("id-ID", {
+        weekday: "short",
+        day: "2-digit",
+        month: "short",
+        year: "numeric"
+      });
+      const timeStr = now.toTimeString().slice(0, 8);
+      const clockEl = document.getElementById("liveClockTag");
+      if (clockEl) clockEl.textContent = `${dateStr} • ${timeStr}`;
+    }
+    setInterval(updateLiveClock, 1000);
+
+    // Realtime sync antar tab browser (Mode Lokal) & polling Supabase setiap 5 detik
+    window.addEventListener("storage", (e) => {
+      if (e.key === "venantor_tablet_v4") {
+        state = loadState();
+        if (currentRole) render(false);
+      }
+    });
+
+    setInterval(() => {
+      if (currentRole && isSupabaseActive()) {
+        syncFromSupabase(true);
+      }
+    }, 5000);
+
+    function isITAdmin() {
+      return currentRole === "it";
+    }
+
+    function showToast(text) {
+      const pill = document.getElementById("toastPill");
+      pill.textContent = text;
+      pill.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => pill.classList.remove("show"), 2200);
+    }
+
+    function loadState() {
+      const saved = localStorage.getItem("venantor_tablet_v4");
+      return saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(DEFAULT_DATA));
+    }
+
+    function saveState() {
+      localStorage.setItem("venantor_tablet_v4", JSON.stringify(state));
+    }
+
+    function logout() {
+      currentRole = "";
+      sessionStorage.removeItem("venantor_admin_role");
+      openLoginModal();
+    }
+
+    function resetDemo() {
+      if (!isITAdmin()) return showToast("Khusus Admin IT!");
+      if (!confirm("Reset semua data transaksi ke awal dan keluar sesi?")) return;
+      state = JSON.parse(JSON.stringify(DEFAULT_DATA));
+      selectedBarberId = "";
+      selectedServiceId = "";
+      selectedRetailIds = [];
+      selectedPaymentMethod = "";
+      qrisProofDataUrl = "";
+      saveState();
+      currentRole = "";
+      sessionStorage.removeItem("venantor_admin_role");
+      openLoginModal();
+      showToast("Data direset! Silakan login ulang.");
+    }
+
+    function formatRp(num) {
+      return "Rp " + Math.round(Number(num || 0)).toLocaleString("id-ID");
+    }
+
+    function isSupabaseActive() {
+      return supabaseConfig.url.startsWith("https://") && supabaseConfig.key.length > 10;
+    }
+
+    async function supaFetch(path, options = {}) {
+      const res = await fetch(`${supabaseConfig.url.replace(/\/$/, "")}/rest/v1/${path}`, {
+        ...options,
+        headers: {
+          "apikey": supabaseConfig.key,
+          "Authorization": `Bearer ${supabaseConfig.key}`,
+          "Content-Type": "application/json",
+          "Prefer": "return=representation",
+          ...(options.headers || {})
+        }
+      });
+      if (!res.ok) throw new Error(await res.text());
+      if (res.status === 204) return [];
+      return res.json();
+    }
+
+    async function syncFromSupabase(silent = false) {
+      if (!isSupabaseActive()) return;
+      try {
+        const [barbers, services, bookings] = await Promise.all([
+          supaFetch("barbers?select=*&order=created_at.asc"),
+          supaFetch("services?select=*&order=created_at.asc"),
+          supaFetch("bookings?select=*&order=created_at.desc")
+        ]);
+        state.barbers = barbers;
+        state.services = services;
+        state.bookings = bookings;
+        render(!silent);
+        if (!silent) showToast("Sync Supabase OK!");
+      } catch (err) {
+        if (!silent) alert("Gagal terhubung ke Supabase: " + err.message);
+      }
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll(".menu-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === tab);
+      });
+      document.getElementById("pageHeading").textContent = TAB_TITLES[tab] || tab;
+      render(true);
+    }
+
+    function getCompletedBookings() {
+      return state.bookings.filter(b => b.status === "completed");
+    }
+
+    function getStats() {
+      const completed = getCompletedBookings();
+      const omzetCukur = completed.reduce((s, b) => s + Number(b.service_price ?? b.total_price ?? 0), 0);
+      const totalGaji = omzetCukur * SALARY_RATE;
+      const tokoDariCukur = omzetCukur * SHOP_RATE;
+      const addonOmzet = completed.reduce((s, b) => s + Number(b.addon_price || 0), 0);
+      const retailStandalone = (state.retailSales || []).reduce((s, r) => s + Number(r.price || 0), 0);
+      const omzetRetail = addonOmzet + retailStandalone;
+      const totalMasukToko = tokoDariCukur + omzetRetail;
+      const totalOmzetSemua = omzetCukur + omzetRetail;
+      const totalCuts = completed.length;
+
+      const barberStats = state.barbers.map(b => {
+        const cuts = completed.filter(tx => tx.barber_id === b.id || tx.barber_name === b.name);
+        const omzet = cuts.reduce((s, tx) => s + Number(tx.service_price ?? tx.total_price ?? 0), 0);
+        const pct = totalCuts > 0 ? Math.round((cuts.length / totalCuts) * 100) : 0;
+        return {
+          barber: b,
+          count: cuts.length,
+          pct,
+          omzet,
+          gaji: omzet * SALARY_RATE,
+          toko: omzet * SHOP_RATE
+        };
+      });
+
+      return { completed, omzetCukur, totalGaji, tokoDariCukur, omzetRetail, totalMasukToko, totalOmzetSemua, totalCuts, barberStats };
+    }
+
+    function render(animate = false) {
+      if (!currentRole || (currentRole !== "it" && currentRole !== "rekap")) {
+        openLoginModal(true);
+        return;
+      }
+
+      const { totalMasukToko } = getStats();
+      document.getElementById("topOmzetTag").textContent = `Masuk Toko: ${formatRp(totalMasukToko)}`;
+      document.getElementById("connStatusTag").textContent = isSupabaseActive() ? "Live Supabase" : "Mode Tablet Lokal";
+      document.getElementById("itSidebarActions").style.display = isITAdmin() ? "flex" : "none";
+
+      const el = document.getElementById("mainContent");
+      if (animate) {
+        el.classList.remove("view-enter");
+        void el.offsetWidth;
+        el.classList.add("view-enter");
+      }
+
+      if (currentTab === "kasir") renderKasir(el);
+      if (currentTab === "keuangan") renderKeuangan(el);
+      if (currentTab === "rekap") renderRekap(el);
+      if (currentTab === "barbers") renderBarbers(el);
+      if (currentTab === "services") renderServices(el);
+    }
+
+    function renderKasir(el) {
+      const selectedBarber = state.barbers.find(b => b.id === selectedBarberId);
+      const selectedService = state.services.find(s => s.id === selectedServiceId);
+      const selectedRetails = state.retailItems.filter(r => selectedRetailIds.includes(r.id));
+      const serviceTotal = selectedService ? selectedService.price : 0;
+      const retailTotal = selectedRetails.reduce((s, a) => s + a.price, 0);
+      const grandTotal = serviceTotal + retailTotal;
+
+      const products = state.retailItems.filter(i => i.category === "Product");
+      const drinks = state.retailItems.filter(i => i.category === "Minum");
+
+      const summaryItems = [];
+      if (selectedService) summaryItems.push(`${selectedService.name} (${selectedBarber ? selectedBarber.name : "Pilih kapster!"})`);
+      selectedRetails.forEach(r => summaryItems.push(r.name));
+
+      el.innerHTML = `
+        <div class="kasir-3grid">
+          <!-- KOLOM 1: KHUSUS CUKUR -->
+          <div class="panel">
+            <div class="panel-title">
+              <span>1. Layanan Cukur</span>
+              <span class="tag-pill dark">60/40</span>
+            </div>
+
+            <div>
+              <div style="font-size:11px;font-weight:800;text-transform:uppercase;margin-bottom:6px;">Pilih Kapster</div>
+              <div class="select-grid">
+                ${state.barbers.map(b => `
+                  <button class="pick-btn ${selectedBarberId === b.id ? "selected" : ""}" onclick="pickBarber('${b.id}')">
+                    <span class="pick-title">${b.name}</span>
+                    <span class="pick-sub">${b.is_active ? "Aktif" : "Off"}</span>
+                  </button>
+                `).join("")}
+              </div>
+            </div>
+
+            <div>
+              <div style="font-size:11px;font-weight:800;text-transform:uppercase;margin-bottom:6px;">Pilih Layanan</div>
+              <div class="service-grid">
+                ${state.services.map(s => `
+                  <button class="pick-btn ${selectedServiceId === s.id ? "selected" : ""}" onclick="pickService('${s.id}')">
+                    <span class="pick-title">${s.name}</span>
+                    <span class="pick-sub">${formatRp(s.price)}</span>
+                  </button>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+
+          <!-- KOLOM 2: KHUSUS PRODUCT & MINUMAN -->
+          <div class="panel">
+            <div class="panel-title">
+              <span>2. Product &amp; Minum</span>
+              <span class="tag-pill">100% Toko</span>
+            </div>
+
+            <div>
+              <div style="font-size:11px;font-weight:800;text-transform:uppercase;margin-bottom:6px;">Product</div>
+              <div class="service-grid">
+                ${products.map(p => `
+                  <button class="pick-btn ${selectedRetailIds.includes(p.id) ? "selected" : ""}" onclick="toggleRetail('${p.id}')">
+                    <span class="pick-title">${p.name}</span>
+                    <span class="pick-sub">${formatRp(p.price)}</span>
+                  </button>
+                `).join("")}
+              </div>
+            </div>
+
+            <div>
+              <div style="font-size:11px;font-weight:800;text-transform:uppercase;margin-bottom:6px;">Minum</div>
+              <div class="service-grid">
+                ${drinks.map(d => `
+                  <button class="pick-btn ${selectedRetailIds.includes(d.id) ? "selected" : ""}" onclick="toggleRetail('${d.id}')">
+                    <span class="pick-title">${d.name}</span>
+                    <span class="pick-sub">${formatRp(d.price)}</span>
+                  </button>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+
+          <!-- KOLOM 3: PEMBAYARAN TERPISAH -->
+          <div class="panel">
+            <div class="panel-title">
+              <span>3. Pembayaran</span>
+              <span class="tag-pill dark">${formatRp(grandTotal)}</span>
+            </div>
+
+            <div style="background:var(--bg);border:2px solid var(--black);border-radius:14px;padding:10px 12px;font-size:12px;">
+              <div style="font-weight:800;text-transform:uppercase;font-size:10px;color:var(--muted);margin-bottom:4px;">Item Dipilih</div>
+              <div style="font-weight:700;">
+                ${summaryItems.length ? summaryItems.join(" + ") : "Belum ada item dipilih"}
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Nama Pelanggan (Opsional)</label>
+              <input id="quickCustomer" placeholder="Kosongkan untuk Walk-in" />
+            </div>
+
+            <div>
+              <div style="font-size:11px;font-weight:800;text-transform:uppercase;margin-bottom:6px;">Metode Bayar</div>
+              <div class="service-grid">
+                <button class="pick-btn ${selectedPaymentMethod === "Tunai" ? "selected" : ""}" onclick="setPaymentMethod('Tunai')">
+                  <span class="pick-title">Tunai</span>
+                </button>
+                <button class="pick-btn ${selectedPaymentMethod === "QRIS" ? "selected" : ""}" onclick="setPaymentMethod('QRIS')">
+                  <span class="pick-title">QRIS</span>
+                </button>
+              </div>
+            </div>
+
+            ${selectedPaymentMethod === "QRIS" ? `
+              <div class="qris-box">
+                <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                  ${qrisProofDataUrl ? `<img src="${qrisProofDataUrl}" class="qris-thumb" alt="Bukti TF" />` : ""}
+                  <div style="min-width:0;">
+                    <div style="font-size:12px;font-weight:800;">${qrisProofDataUrl ? "Bukti TF Siap" : "Foto Bukti TF QRIS"}</div>
+                    <div style="font-size:11px;color:var(--muted);">Kamera / Galeri</div>
+                  </div>
+                </div>
+                <label class="btn-sm" style="cursor:pointer;">
+                  ${qrisProofDataUrl ? "Ganti" : "Foto"}
+                  <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="handleQrisUpload(event)" />
+                </label>
+              </div>
+            ` : ""}
+
+            <button class="cta-btn" onclick="submitTransaction()">Catat Transaksi (${formatRp(grandTotal)})</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKeuangan(el) {
+      const { omzetCukur, totalGaji, tokoDariCukur, omzetRetail, totalMasukToko, totalOmzetSemua, totalCuts, barberStats } = getStats();
+
+      el.innerHTML = `
+        <div class="hero-manga">
+          <div class="row-between">
+            <div>
+              <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.6px;">Total Bersih Masuk Toko (40% Cukur + 100% Product/Minum)</div>
+              <div class="hero-amount">${formatRp(totalMasukToko)}</div>
+            </div>
+            <span class="tag-pill dark">Omzet Total: ${formatRp(totalOmzetSemua)}</span>
+          </div>
+
+          <div class="split-grid">
+            <div class="split-box">
+              <div class="split-lbl">Omzet Cukur (${totalCuts}x)</div>
+              <div class="split-val">${formatRp(omzetCukur)}</div>
+            </div>
+            <div class="split-box dark">
+              <div class="split-lbl">Gaji Kapster (60%)</div>
+              <div class="split-val">${formatRp(totalGaji)}</div>
+            </div>
+            <div class="split-box">
+              <div class="split-lbl">Toko dari Cukur (40%)</div>
+              <div class="split-val">${formatRp(tokoDariCukur)}</div>
+            </div>
+            <div class="split-box">
+              <div class="split-lbl">Product &amp; Minum</div>
+              <div class="split-val">${formatRp(omzetRetail)}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">
+            <span>Persentase &amp; Gaji Per Kapster (60%)</span>
+            <span class="tag-pill">${state.barbers.length} Kapster</span>
+          </div>
+
+          <div class="barbers-3grid">
+            ${barberStats.map(st => `
+              <div class="barber-stat-card">
+                <div class="row-between">
+                  <span style="font-size:16px;font-weight:800;">${st.barber.name}</span>
+                  <span class="pct-badge">${st.pct}%</span>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" style="width:${st.pct}%"></div>
+                </div>
+                <div class="mini-row">
+                  <span>Jumlah Cukur</span>
+                  <span>${st.count}x</span>
+                </div>
+                <div class="mini-row">
+                  <span>Omzet Cukur</span>
+                  <span>${formatRp(st.omzet)}</span>
+                </div>
+                <div class="mini-row" style="border-top:1.5px dashed rgba(0,0,0,0.2);padding-top:6px;">
+                  <span>Gaji Kapster (60%)</span>
+                  <span style="font-weight:800;">${formatRp(st.gaji)}</span>
+                </div>
+                <div class="mini-row" style="opacity:0.78;">
+                  <span>Masuk Toko (40%)</span>
+                  <span>${formatRp(st.toko)}</span>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    function pickBarber(id) {
+      selectedBarberId = selectedBarberId === id ? "" : id;
+      render(false);
+    }
+
+    function pickService(id) {
+      selectedServiceId = selectedServiceId === id ? "" : id;
+      render(false);
+    }
+
+    function toggleRetail(id) {
+      if (selectedRetailIds.includes(id)) {
+        selectedRetailIds = selectedRetailIds.filter(x => x !== id);
+      } else {
+        selectedRetailIds.push(id);
+      }
+      render(false);
+    }
+
+    function setPaymentMethod(method) {
+      selectedPaymentMethod = selectedPaymentMethod === method ? "" : method;
+      if (selectedPaymentMethod !== "QRIS") qrisProofDataUrl = "";
+      render(false);
+    }
+
+    function handleQrisUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        qrisProofDataUrl = reader.result;
+        render(false);
+        showToast("Foto bukti QRIS siap!");
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function openProofModal(id, type) {
+      const item = type === "booking"
+        ? state.bookings.find(b => b.id === id)
+        : (state.retailSales || []).find(r => r.id === id);
+      if (!item || !item.proof_image) return;
+      openModal(`
+        <h2 style="font-size:16px;font-weight:800;text-transform:uppercase;">Bukti Transfer QRIS</h2>
+        <div style="font-size:12px;color:var(--muted);">${type === "booking" ? `${item.barber_name} • ${item.service_name}` : item.item_name} — ${formatRp(item.total_price ?? item.price)}</div>
+        <img src="${item.proof_image}" style="width:100%;max-height:360px;object-fit:contain;border:2px solid var(--black);border-radius:14px;" />
+        <button class="cta-btn" style="padding:10px;" onclick="closeModal()">Tutup</button>
+      `);
+    }
+
+    async function submitTransaction() {
+      const barber = state.barbers.find(b => b.id === selectedBarberId);
+      const service = state.services.find(s => s.id === selectedServiceId);
+      const retails = state.retailItems.filter(r => selectedRetailIds.includes(r.id));
+
+      if (!service && retails.length === 0) {
+        return alert("Pilih layanan cukur atau product/minum dulu!");
+      }
+      if (service && !barber) {
+        return alert("Pilih kapster untuk layanan cukur!");
+      }
+      if (!selectedPaymentMethod) {
+        return alert("Pilih metode pembayaran (Tunai atau QRIS)!");
+      }
+
+      const now = new Date();
+      const dateStr = now.toISOString().slice(0, 10);
+      const timeStr = now.toTimeString().slice(0, 5);
+      const customer_name = (document.getElementById("quickCustomer")?.value || "").trim() || "Walk-in";
+
+      if (service) {
+        const addons_label = retails.map(a => a.name).join(" + ");
+        const addon_price = retails.reduce((s, a) => s + a.price, 0);
+        const total_price = service.price + addon_price;
+
+        const payload = {
+          customer_name,
+          customer_phone: "",
+          barber_id: barber.id,
+          service_id: service.id,
+          barber_name: barber.name,
+          service_name: service.name,
+          addons_label,
+          service_price: service.price,
+          addon_price,
+          total_price,
+          payment_method: selectedPaymentMethod,
+          proof_image: selectedPaymentMethod === "QRIS" ? qrisProofDataUrl : "",
+          booking_date: dateStr,
+          booking_time: timeStr,
+          status: "completed",
+          notes: addons_label ? `Nyukur + ${addons_label}` : "Input Tablet"
+        };
+
+        if (isSupabaseActive()) {
+          await supaFetch("bookings", { method: "POST", body: JSON.stringify(payload) });
+          await syncFromSupabase();
+        } else {
+          state.bookings.unshift({ id: "bk_" + Date.now(), ...payload });
+          saveState();
+        }
+        showToast(`${barber.name}: +${formatRp(total_price)}!`);
+      } else {
+        const itemNames = retails.map(r => r.name).join(" + ");
+        const totalRetail = retails.reduce((s, r) => s + r.price, 0);
+        const categories = [...new Set(retails.map(r => r.category))].join(" & ");
+        state.retailSales = state.retailSales || [];
+        state.retailSales.unshift({
+          id: "rs_" + Date.now(),
+          item_name: itemNames,
+          category: categories,
+          price: totalRetail,
+          payment_method: selectedPaymentMethod,
+          proof_image: selectedPaymentMethod === "QRIS" ? qrisProofDataUrl : "",
+          date: dateStr,
+          time: timeStr
+        });
+        saveState();
+        showToast(`${itemNames}: +${formatRp(totalRetail)}!`);
+      }
+
+      selectedBarberId = "";
+      selectedServiceId = "";
+      selectedRetailIds = [];
+      selectedPaymentMethod = "";
+      qrisProofDataUrl = "";
+      render(false);
+    }
+
+    function deleteRetailSale(id) {
+      state.retailSales = (state.retailSales || []).filter(r => r.id !== id);
+      saveState();
+      render(false);
+      showToast("Penjualan dihapus");
+    }
+
+    async function deleteBooking(id) {
+      if (isSupabaseActive()) {
+        await supaFetch(`bookings?id=eq.${id}`, { method: "DELETE" });
+        await syncFromSupabase();
+      } else {
+        state.bookings = state.bookings.filter(b => b.id !== id);
+        saveState();
+        render(false);
+      }
+      showToast("Transaksi dihapus");
+    }
+
+    function renderRekap(el) {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const completed = getCompletedBookings();
+      const dateFilteredCuts = rekapShowAllDates
+        ? completed
+        : completed.filter(b => b.booking_date === rekapDateFilter);
+
+      const cutsList = historyFilterBarber === "all"
+        ? dateFilteredCuts
+        : dateFilteredCuts.filter(b => b.barber_id === historyFilterBarber || b.barber_name === historyFilterBarber);
+
+      const allRetail = state.retailSales || [];
+      const retailList = rekapShowAllDates
+        ? allRetail
+        : allRetail.filter(r => r.date === rekapDateFilter);
+
+      const totalCukurRekap = cutsList.reduce((s, b) => s + Number(b.service_price ?? b.total_price ?? 0), 0);
+      const totalGajiRekap = totalCukurRekap * SALARY_RATE;
+      const totalTokoCukurRekap = totalCukurRekap * SHOP_RATE;
+      const totalRetailRekap = retailList.reduce((s, r) => s + Number(r.price || 0), 0)
+        + cutsList.reduce((s, b) => s + Number(b.addon_price || 0), 0);
+
+      el.innerHTML = `
+        <div class="panel" style="padding:14px 18px;">
+          <div class="row-between" style="flex-wrap:wrap;gap:10px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button class="pill-btn ${!rekapShowAllDates && rekapDateFilter === todayStr ? "tag-pill dark" : ""}" onclick="setRekapToday()">Hari Ini (${todayStr})</button>
+              <button class="pill-btn ${rekapShowAllDates ? "tag-pill dark" : ""}" onclick="setRekapAllDates()">Semua Tanggal</button>
+              <input type="date" value="${rekapDateFilter}" onchange="setRekapDate(this.value)" style="padding:5px 10px;border:2px solid var(--black);border-radius:999px;font-size:11px;font-weight:700;" />
+            </div>
+            <button class="pill-btn" style="background:var(--black);color:var(--white);" onclick="downloadRekapExcel()">Download Rekap Excel (.xls)</button>
+          </div>
+
+          <div class="split-grid" style="padding-top:10px;border-top:1.5px dashed rgba(0,0,0,0.2);">
+            <div class="split-box">
+              <div class="split-lbl">Omzet Cukur</div>
+              <div class="split-val">${formatRp(totalCukurRekap)}</div>
+            </div>
+            <div class="split-box dark">
+              <div class="split-lbl">Gaji Kapster (60%)</div>
+              <div class="split-val">${formatRp(totalGajiRekap)}</div>
+            </div>
+            <div class="split-box">
+              <div class="split-lbl">Product &amp; Minum</div>
+              <div class="split-val">${formatRp(totalRetailRekap)}</div>
+            </div>
+            <div class="split-box">
+              <div class="split-lbl">Bersih Masuk Toko</div>
+              <div class="split-val">${formatRp(totalTokoCukurRekap + totalRetailRekap)}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pos-grid">
+          <!-- KOLOM KIRI: REKAP INPUTAN CUKUR -->
+          <div class="panel">
+            <div class="panel-title">
+              <span>Rekap Cukur (${cutsList.length})</span>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <button class="pill-btn ${historyFilterBarber === "all" ? "tag-pill dark" : ""}" onclick="setHistoryFilter('all')">Semua</button>
+                ${state.barbers.map(b => `
+                  <button class="pill-btn ${historyFilterBarber === b.id ? "tag-pill dark" : ""}" onclick="setHistoryFilter('${b.id}')">${b.name}</button>
+                `).join("")}
+              </div>
+            </div>
+
+            <div class="tx-list">
+              ${cutsList.length === 0
+                ? `<div style="font-size:13px;color:var(--muted);">Belum ada riwayat cukur pada tanggal ini.</div>`
+                : cutsList.map(tx => {
+                  const comboLabel = tx.addons_label ? `${tx.service_name} + ${tx.addons_label}` : tx.service_name;
+                  const svcPrice = Number(tx.service_price ?? tx.total_price ?? 0);
+                  return `
+                    <div class="tx-item">
+                      <div class="tx-info">
+                        <div class="tx-title">${tx.barber_name} &bull; ${comboLabel}</div>
+                        <div class="tx-sub">${tx.customer_name} &bull; ${tx.booking_date} ${tx.booking_time} &bull; ${tx.payment_method || "Tunai"}</div>
+                      </div>
+                      <div class="tx-right">
+                        ${tx.proof_image ? `<button class="btn-sm" onclick="openProofModal('${tx.id}', 'booking')">Bukti</button>` : ""}
+                        <div style="text-align:right;">
+                          <div class="tx-price">${formatRp(tx.total_price)}</div>
+                          <div style="font-size:11px;color:var(--muted);font-weight:600;white-space:nowrap;">Gaji 60%: ${formatRp(svcPrice * SALARY_RATE)}</div>
+                        </div>
+                        ${isITAdmin() ? `<button class="btn-sm" onclick="deleteBooking('${tx.id}')">Hapus</button>` : ""}
+                      </div>
+                    </div>
+                  `;
+                }).join("")}
+            </div>
+          </div>
+
+          <!-- KOLOM KANAN: REKAP PRODUCT & MINUMAN -->
+          <div class="panel">
+            <div class="panel-title">
+              <span>Rekap Product &amp; Minuman (${retailList.length})</span>
+              <span class="tag-pill dark">${formatRp(retailList.reduce((s, r) => s + r.price, 0))}</span>
+            </div>
+
+            <div class="tx-list">
+              ${retailList.length === 0
+                ? `<div style="font-size:13px;color:var(--muted);">Belum ada penjualan product/minum pada tanggal ini.</div>`
+                : retailList.map(rs => `
+                  <div class="tx-item">
+                    <div class="tx-info">
+                      <div class="tx-title">${rs.item_name}</div>
+                      <div class="tx-sub">${rs.category} &bull; ${rs.date} ${rs.time} &bull; ${rs.payment_method || "Tunai"}</div>
+                    </div>
+                    <div class="tx-right">
+                      ${rs.proof_image ? `<button class="btn-sm" onclick="openProofModal('${rs.id}', 'retail')">Bukti</button>` : ""}
+                      <span class="tx-price">${formatRp(rs.price)}</span>
+                      ${isITAdmin() ? `<button class="btn-sm" onclick="deleteRetailSale('${rs.id}')">Hapus</button>` : ""}
+                    </div>
+                  </div>
+                `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function setRekapToday() {
+      rekapShowAllDates = false;
+      rekapDateFilter = new Date().toISOString().slice(0, 10);
+      render(false);
+    }
+
+    function setRekapAllDates() {
+      rekapShowAllDates = true;
+      render(false);
+    }
+
+    function setRekapDate(val) {
+      if (!val) return;
+      rekapShowAllDates = false;
+      rekapDateFilter = val;
+      render(false);
+    }
+
+    function downloadRekapExcel() {
+      const completed = getCompletedBookings();
+      const cuts = rekapShowAllDates ? completed : completed.filter(b => b.booking_date === rekapDateFilter);
+      const retails = rekapShowAllDates ? (state.retailSales || []) : (state.retailSales || []).filter(r => r.date === rekapDateFilter);
+      const periodLabel = rekapShowAllDates ? "Semua Tanggal" : rekapDateFilter;
+
+      const omzetCukur = cuts.reduce((s, c) => s + Number(c.service_price ?? c.total_price ?? 0), 0);
+      const totalGaji = Math.round(omzetCukur * SALARY_RATE);
+      const tokoCukur = Math.round(omzetCukur * SHOP_RATE);
+      const addonOmzet = cuts.reduce((s, c) => s + Number(c.addon_price || 0), 0);
+      const retailStandalone = retails.reduce((s, r) => s + Number(r.price || 0), 0);
+      const totalRetail = addonOmzet + retailStandalone;
+      const totalMasukToko = tokoCukur + totalRetail;
+
+      const barberRows = state.barbers.map(b => {
+        const bCuts = cuts.filter(tx => tx.barber_id === b.id || tx.barber_name === b.name);
+        const bOmzet = bCuts.reduce((s, tx) => s + Number(tx.service_price ?? tx.total_price ?? 0), 0);
+        const pct = cuts.length > 0 ? Math.round((bCuts.length / cuts.length) * 100) : 0;
+        return `
+          <tr>
+            <td>${b.name}</td>
+            <td style="text-align:center;">${bCuts.length}</td>
+            <td style="text-align:center;">${pct}%</td>
+            <td style="text-align:right;">${formatRp(bOmzet)}</td>
+            <td style="text-align:right;font-weight:bold;">${formatRp(bOmzet * SALARY_RATE)}</td>
+            <td style="text-align:right;">${formatRp(bOmzet * SHOP_RATE)}</td>
+          </tr>
+        `;
+      }).join("");
+
+      const cutRows = cuts.length === 0
+        ? `<tr><td colspan="9" style="text-align:center;">Belum ada transaksi cukur</td></tr>`
+        : cuts.map((c, idx) => {
+          const svcPrice = Number(c.service_price ?? c.total_price ?? 0);
+          const addonPrice = Number(c.addon_price || 0);
+          const item = c.addons_label ? `${c.service_name} + ${c.addons_label}` : c.service_name;
+          return `
+            <tr>
+              <td style="text-align:center;">${idx + 1}</td>
+              <td>${c.booking_date}</td>
+              <td>${c.booking_time}</td>
+              <td>${c.barber_name}</td>
+              <td>${item}</td>
+              <td>${c.customer_name}</td>
+              <td style="text-align:center;">${c.payment_method || "Tunai"}</td>
+              <td style="text-align:right;">${formatRp(c.total_price)}</td>
+              <td style="text-align:right;">${formatRp(svcPrice * SALARY_RATE)}</td>
+              <td style="text-align:right;">${formatRp(svcPrice * SHOP_RATE + addonPrice)}</td>
+            </tr>
+          `;
+        }).join("");
+
+      const retailRows = retails.length === 0
+        ? `<tr><td colspan="7" style="text-align:center;">Belum ada penjualan product/minum terpisah</td></tr>`
+        : retails.map((r, idx) => `
+          <tr>
+            <td style="text-align:center;">${idx + 1}</td>
+            <td>${r.date}</td>
+            <td>${r.time}</td>
+            <td>${r.category}</td>
+            <td>${r.item_name}</td>
+            <td style="text-align:center;">${r.payment_method || "Tunai"}</td>
+            <td style="text-align:right;">${formatRp(r.price)}</td>
+          </tr>
+        `).join("");
+
+      const html = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+        <head>
+          <meta charset="UTF-8" />
+          <style>
+            body { font-family: Arial, sans-serif; font-size: 11pt; }
+            h2 { margin: 12px 0 6px; }
+            table { border-collapse: collapse; width: 100%; margin-bottom: 18px; }
+            th, td { border: 1px solid #000000; padding: 6px 10px; }
+            th { background-color: #111111; color: #ffffff; font-weight: bold; text-align: left; }
+            .section { background-color: #f2f2f2; font-weight: bold; }
+          </style>
+        </head>
+        <body>
+          <h2>LAPORAN REKAP VENATOR HAIR STUDIO (${periodLabel})</h2>
+
+          <table>
+            <thead>
+              <tr><th colspan="2">RINGKASAN KEUANGAN</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Total Omzet Cukur (${cuts.length}x)</td><td style="text-align:right;font-weight:bold;">${formatRp(omzetCukur)}</td></tr>
+              <tr><td>Total Gaji Kapster (60%)</td><td style="text-align:right;font-weight:bold;">${formatRp(totalGaji)}</td></tr>
+              <tr><td>Bagian Toko dari Cukur (40%)</td><td style="text-align:right;">${formatRp(tokoCukur)}</td></tr>
+              <tr><td>Total Penjualan Product &amp; Minum (100% Toko)</td><td style="text-align:right;">${formatRp(totalRetail)}</td></tr>
+              <tr class="section"><td>TOTAL BERSIH MASUK TOKO</td><td style="text-align:right;">${formatRp(totalMasukToko)}</td></tr>
+            </tbody>
+          </table>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Kapster</th>
+                <th style="text-align:center;">Jumlah Cukur</th>
+                <th style="text-align:center;">Persentase</th>
+                <th style="text-align:right;">Omzet Cukur</th>
+                <th style="text-align:right;">Gaji Kapster (60%)</th>
+                <th style="text-align:right;">Masuk Toko (40%)</th>
+              </tr>
+            </thead>
+            <tbody>${barberRows}</tbody>
+          </table>
+
+          <table>
+            <thead>
+              <tr>
+                <th style="text-align:center;">No</th>
+                <th>Tanggal</th>
+                <th>Jam</th>
+                <th>Kapster</th>
+                <th>Layanan / Item</th>
+                <th>Pelanggan</th>
+                <th style="text-align:center;">Pembayaran</th>
+                <th style="text-align:right;">Total</th>
+                <th style="text-align:right;">Gaji 60%</th>
+                <th style="text-align:right;">Masuk Toko</th>
+              </tr>
+            </thead>
+            <tbody>${cutRows}</tbody>
+          </table>
+
+          <table>
+            <thead>
+              <tr>
+                <th style="text-align:center;">No</th>
+                <th>Tanggal</th>
+                <th>Jam</th>
+                <th>Kategori</th>
+                <th>Nama Product / Minum</th>
+                <th style="text-align:center;">Pembayaran</th>
+                <th style="text-align:right;">Harga (100% Toko)</th>
+              </tr>
+            </thead>
+            <tbody>${retailRows}</tbody>
+          </table>
+        </body>
+        </html>
+      `;
+
+      const blob = new Blob(["\ufeff" + html], { type: "application/vnd.ms-excel;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `rekap-venantor-${rekapShowAllDates ? "semua" : rekapDateFilter}.xls`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Rekap Excel (.xls) di-download!");
+    }
+
+    function setHistoryFilter(id) { historyFilterBarber = id; render(false); }
+
+    function renderBarbers(el) {
+      el.innerHTML = `
+        <div class="panel">
+          <div class="panel-title">
+            <span>Daftar Kapster (${state.barbers.length})</span>
+            ${isITAdmin() ? `<button class="pill-btn" style="background:var(--black);color:var(--white);" onclick="openAddBarberModal()">+ Tambah Kapster</button>` : `<span class="tag-pill">Khusus IT untuk Edit</span>`}
+          </div>
+          <div class="barbers-3grid">
+            ${state.barbers.map(b => `
+              <div class="barber-stat-card">
+                <div class="row-between">
+                  <span style="font-size:16px;font-weight:800;">${b.name}</span>
+                  ${isITAdmin() ? `
+                    <label class="switch">
+                      <input type="checkbox" ${b.is_active ? "checked" : ""} onchange="toggleBarber('${b.id}', this.checked)">
+                      <span class="slider"></span>
+                    </label>
+                  ` : `<span class="tag-pill">${b.is_active ? "Aktif" : "Off"}</span>`}
+                </div>
+                <div style="font-size:12px;color:var(--muted);font-weight:600;">${b.specialty}</div>
+                <div class="row-between" style="margin-top:6px;">
+                  <span class="tag-pill">${b.is_active ? "Aktif" : "Off-Duty"}</span>
+                  ${isITAdmin() ? `<button class="btn-sm" onclick="deleteBarber('${b.id}')">Hapus</button>` : ""}
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderServices(el) {
+      el.innerHTML = `
+        <div class="pos-grid">
+          <div class="panel">
+            <div class="panel-title">
+              <span>Layanan Cukur (${state.services.length})</span>
+              ${isITAdmin() ? `<button class="pill-btn" style="background:var(--black);color:var(--white);" onclick="openAddServiceModal()">+ Layanan</button>` : ""}
+            </div>
+            <div class="tx-list">
+              ${state.services.map(s => `
+                <div class="tx-item">
+                  <div class="tx-info">
+                    <div class="tx-title">${s.name}</div>
+                    <div class="tx-sub">Bagi hasil 60/40 &bull; ${s.duration_minutes} mnt</div>
+                  </div>
+                  <div class="tx-right">
+                    <span class="tx-price">${formatRp(s.price)}</span>
+                    ${isITAdmin() ? `<button class="btn-sm" onclick="deleteService('${s.id}')">Hapus</button>` : ""}
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">
+              <span>Product &amp; Minum (${state.retailItems.length})</span>
+              ${isITAdmin() ? `<button class="pill-btn" style="background:var(--black);color:var(--white);" onclick="openAddRetailModal()">+ Item</button>` : ""}
+            </div>
+            <div class="tx-list">
+              ${state.retailItems.map(r => `
+                <div class="tx-item">
+                  <div class="tx-info">
+                    <div class="tx-title">${r.name}</div>
+                    <div class="tx-sub">${r.category} &bull; 100% Masuk Toko</div>
+                  </div>
+                  <div class="tx-right">
+                    <span class="tx-price">${formatRp(r.price)}</span>
+                    ${isITAdmin() ? `<button class="btn-sm" onclick="deleteRetailItem('${r.id}')">Hapus</button>` : ""}
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function toggleBarber(id, is_active) {
+      if (isSupabaseActive()) {
+        await supaFetch(`barbers?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ is_active }) });
+        await syncFromSupabase();
+      } else {
+        const item = state.barbers.find(b => b.id === id);
+        if (item) item.is_active = is_active;
+        saveState();
+        render(false);
+      }
+      showToast(is_active ? "Kapster Aktif" : "Kapster Off-Duty");
+    }
+
+    async function deleteBarber(id) {
+      if (isSupabaseActive()) {
+        await supaFetch(`barbers?id=eq.${id}`, { method: "DELETE" });
+        await syncFromSupabase();
+      } else {
+        state.barbers = state.barbers.filter(b => b.id !== id);
+        saveState();
+        render(false);
+      }
+      showToast("Kapster dihapus");
+    }
+
+    async function deleteService(id) {
+      if (isSupabaseActive()) {
+        await supaFetch(`services?id=eq.${id}`, { method: "DELETE" });
+        await syncFromSupabase();
+      } else {
+        state.services = state.services.filter(s => s.id !== id);
+        saveState();
+        render(false);
+      }
+      showToast("Layanan dihapus");
+    }
+
+    function deleteRetailItem(id) {
+      state.retailItems = state.retailItems.filter(r => r.id !== id);
+      saveState();
+      render(false);
+      showToast("Item dihapus");
+    }
+
+    function openModal(html) {
+      document.getElementById("modalBox").innerHTML = html;
+      document.getElementById("sheetBackdrop").classList.add("open");
+    }
+
+    function closeModal() {
+      if (!currentRole) return;
+      document.getElementById("sheetBackdrop").classList.remove("open");
+    }
+
+    function openAddBarberModal() {
+      openModal(`
+        <h2 style="font-size:18px;font-weight:800;text-transform:uppercase;">Tambah Kapster</h2>
+        <div class="field"><label>Nama Kapster</label><input id="brName" placeholder="Contoh: Hendra" /></div>
+        <div class="field"><label>Keahlian</label><input id="brSpec" placeholder="Haircut & Styling" /></div>
+        <div class="row-between" style="margin-top:6px;">
+          <button class="pill-btn" style="flex:1" onclick="closeModal()">Batal</button>
+          <button class="cta-btn" style="flex:2;padding:10px;" onclick="submitBarber()">Simpan</button>
+        </div>
+      `);
+    }
+
+    async function submitBarber() {
+      const name = document.getElementById("brName").value.trim();
+      if (!name) return alert("Nama wajib diisi");
+      const payload = {
+        name,
+        specialty: document.getElementById("brSpec").value.trim() || "Haircut",
+        phone: "",
+        is_active: true
+      };
+      if (isSupabaseActive()) {
+        await supaFetch("barbers", { method: "POST", body: JSON.stringify(payload) });
+        await syncFromSupabase();
+      } else {
+        state.barbers.push({ id: "b_" + Date.now(), rating: 5.0, ...payload });
+        saveState();
+        render(false);
+      }
+      closeModal();
+      showToast("Kapster ditambahkan!");
+    }
+
+    function openAddServiceModal() {
+      openModal(`
+        <h2 style="font-size:18px;font-weight:800;text-transform:uppercase;">Tambah Layanan Cukur</h2>
+        <div class="field"><label>Nama Layanan</label><input id="svName" placeholder="Contoh: Smoothing" /></div>
+        <div class="field"><label>Harga (Rp)</label><input id="svPrice" type="number" placeholder="150000" /></div>
+        <div class="field"><label>Durasi (menit)</label><input id="svDur" type="number" value="45" /></div>
+        <div class="row-between" style="margin-top:6px;">
+          <button class="pill-btn" style="flex:1" onclick="closeModal()">Batal</button>
+          <button class="cta-btn" style="flex:2;padding:10px;" onclick="submitService()">Simpan</button>
+        </div>
+      `);
+    }
+
+    async function submitService() {
+      const name = document.getElementById("svName").value.trim();
+      const price = parseInt(document.getElementById("svPrice").value, 10) || 0;
+      if (!name || price <= 0) return alert("Nama & harga wajib diisi");
+      const payload = {
+        name,
+        price,
+        duration_minutes: parseInt(document.getElementById("svDur").value, 10) || 30,
+        description: "",
+        is_active: true
+      };
+      if (isSupabaseActive()) {
+        await supaFetch("services", { method: "POST", body: JSON.stringify(payload) });
+        await syncFromSupabase();
+      } else {
+        state.services.push({ id: "s_" + Date.now(), ...payload });
+        saveState();
+        render(false);
+      }
+      closeModal();
+      showToast("Layanan ditambahkan!");
+    }
+
+    function openAddRetailModal() {
+      openModal(`
+        <h2 style="font-size:18px;font-weight:800;text-transform:uppercase;">Tambah Product / Minum</h2>
+        <div class="field"><label>Nama Item</label><input id="rtName" placeholder="Contoh: Pomade Oil" /></div>
+        <div class="field"><label>Harga (Rp)</label><input id="rtPrice" type="number" placeholder="45000" /></div>
+        <div class="field">
+          <label>Kategori</label>
+          <select id="rtCat">
+            <option value="Product">Product</option>
+            <option value="Minum">Minum</option>
+          </select>
+        </div>
+        <div class="row-between" style="margin-top:6px;">
+          <button class="pill-btn" style="flex:1" onclick="closeModal()">Batal</button>
+          <button class="cta-btn" style="flex:2;padding:10px;" onclick="submitRetailItem()">Simpan</button>
+        </div>
+      `);
+    }
+
+    function submitRetailItem() {
+      const name = document.getElementById("rtName").value.trim();
+      const price = parseInt(document.getElementById("rtPrice").value, 10) || 0;
+      const category = document.getElementById("rtCat").value;
+      if (!name || price <= 0) return alert("Nama & harga wajib diisi");
+      state.retailItems.push({ id: "rt_" + Date.now(), name, price, category });
+      saveState();
+      render(false);
+      closeModal();
+      showToast("Item ditambahkan!");
+    }
+
+    function openLoginModal() {
+      openModal(`
+        <h2 style="font-size:18px;font-weight:800;text-transform:uppercase;">Login Venantor</h2>
+        <div class="field">
+          <label>ID</label>
+          <input id="loginId" placeholder="Masukkan ID..." autocomplete="off" />
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input id="loginPw" type="password" placeholder="Masukkan Password..." />
+        </div>
+        <div class="row-between" style="margin-top:6px;">
+          <button class="cta-btn" style="padding:11px;" onclick="submitLogin()">Masuk</button>
+        </div>
+      `);
+    }
+
+    function submitLogin() {
+      const id = (document.getElementById("loginId").value || "").trim();
+      const pw = (document.getElementById("loginPw").value || "").trim();
+      const account = ADMIN_ACCOUNTS[id];
+      if (!account || pw !== account.pw) {
+        return alert("ID atau Password salah!");
+      }
+      currentRole = account.role;
+      sessionStorage.setItem("venantor_admin_role", currentRole);
+      closeModal();
+      render(true);
+      showToast("Login berhasil!");
+    }
+
+    function openSupabaseModal() {
+      openModal(`
+        <h2 style="font-size:18px;font-weight:800;text-transform:uppercase;">Koneksi Supabase</h2>
+        <div style="font-size:12px;color:var(--muted);">Kosongkan untuk Mode Tablet Lokal.</div>
+        <div class="field"><label>Project URL</label><input id="spUrl" value="${supabaseConfig.url}" placeholder="https://xxx.supabase.co" /></div>
+        <div class="field"><label>Anon Key</label><input id="spKey" value="${supabaseConfig.key}" placeholder="eyJ..." /></div>
+        <div class="row-between" style="margin-top:6px;">
+          <button class="pill-btn" style="flex:1" onclick="closeModal()">Tutup</button>
+          <button class="cta-btn" style="flex:2;padding:10px;" onclick="saveSupabase()">Hubungkan</button>
+        </div>
+      `);
+    }
+
+    async function saveSupabase() {
+      supabaseConfig = {
+        url: document.getElementById("spUrl").value.trim(),
+        key: document.getElementById("spKey").value.trim()
+      };
+      localStorage.setItem("venantor_supabase", JSON.stringify(supabaseConfig));
+      closeModal();
+      if (isSupabaseActive()) {
+        await syncFromSupabase();
+      } else {
+        state = loadState();
+        render(true);
+      }
+    }
+
+    updateLiveClock();
+    if (isSupabaseActive()) {
+      syncFromSupabase();
+    } else {
+      render(true);
+    }
+  </script>
+</body>
+</html>
