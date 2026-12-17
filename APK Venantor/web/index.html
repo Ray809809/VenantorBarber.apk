@@ -796,7 +796,12 @@
     let historyFilterBarber = "all";
     let rekapDateFilter = new Date().toISOString().slice(0, 10);
     let rekapShowAllDates = false;
-    let supabaseConfig = JSON.parse(localStorage.getItem("venantor_supabase") || '{"url":"","key":""}');
+    const DEFAULT_SUPABASE = {
+      url: "https://favnnbzruorrqbvavqet.supabase.co",
+      key: "sb_publishable_tJCtWNw49nicUnaWACITYg_PSmaHwma"
+    };
+    let supabaseConfig = JSON.parse(localStorage.getItem("venantor_supabase") || JSON.stringify(DEFAULT_SUPABASE));
+    if (!supabaseConfig.url || !supabaseConfig.key) supabaseConfig = { ...DEFAULT_SUPABASE };
     let toastTimer = null;
 
     function updateLiveClock() {
@@ -879,15 +884,18 @@
     }
 
     async function supaFetch(path, options = {}) {
+      const headers = {
+        "apikey": supabaseConfig.key,
+        "Content-Type": "application/json",
+        "Prefer": "return=representation",
+        ...(options.headers || {})
+      };
+      if (supabaseConfig.key.startsWith("eyJ")) {
+        headers["Authorization"] = `Bearer ${supabaseConfig.key}`;
+      }
       const res = await fetch(`${supabaseConfig.url.replace(/\/$/, "")}/rest/v1/${path}`, {
         ...options,
-        headers: {
-          "apikey": supabaseConfig.key,
-          "Authorization": `Bearer ${supabaseConfig.key}`,
-          "Content-Type": "application/json",
-          "Prefer": "return=representation",
-          ...(options.headers || {})
-        }
+        headers
       });
       if (!res.ok) throw new Error(await res.text());
       if (res.status === 204) return [];
@@ -897,14 +905,18 @@
     async function syncFromSupabase(silent = false) {
       if (!isSupabaseActive()) return;
       try {
-        const [barbers, services, bookings] = await Promise.all([
+        const [barbers, services, bookings, retailItems, retailSales] = await Promise.all([
           supaFetch("barbers?select=*&order=created_at.asc"),
           supaFetch("services?select=*&order=created_at.asc"),
-          supaFetch("bookings?select=*&order=created_at.desc")
+          supaFetch("bookings?select=*&order=created_at.desc"),
+          supaFetch("retail_items?select=*&order=created_at.asc"),
+          supaFetch("retail_sales?select=*&order=created_at.desc")
         ]);
         state.barbers = barbers;
         state.services = services;
         state.bookings = bookings;
+        state.retailItems = retailItems;
+        state.retailSales = retailSales;
         render(!silent);
         if (!silent) showToast("Sync Supabase OK!");
       } catch (err) {
@@ -1291,9 +1303,7 @@
         const itemNames = retails.map(r => r.name).join(" + ");
         const totalRetail = retails.reduce((s, r) => s + r.price, 0);
         const categories = [...new Set(retails.map(r => r.category))].join(" & ");
-        state.retailSales = state.retailSales || [];
-        state.retailSales.unshift({
-          id: "rs_" + Date.now(),
+        const retailPayload = {
           item_name: itemNames,
           category: categories,
           price: totalRetail,
@@ -1301,8 +1311,15 @@
           proof_image: selectedPaymentMethod === "QRIS" ? qrisProofDataUrl : "",
           date: dateStr,
           time: timeStr
-        });
-        saveState();
+        };
+        if (isSupabaseActive()) {
+          await supaFetch("retail_sales", { method: "POST", body: JSON.stringify(retailPayload) });
+          await syncFromSupabase();
+        } else {
+          state.retailSales = state.retailSales || [];
+          state.retailSales.unshift({ id: "rs_" + Date.now(), ...retailPayload });
+          saveState();
+        }
         showToast(`${itemNames}: +${formatRp(totalRetail)}!`);
       }
 
@@ -1314,10 +1331,15 @@
       render(false);
     }
 
-    function deleteRetailSale(id) {
-      state.retailSales = (state.retailSales || []).filter(r => r.id !== id);
-      saveState();
-      render(false);
+    async function deleteRetailSale(id) {
+      if (isSupabaseActive()) {
+        await supaFetch(`retail_sales?id=eq.${id}`, { method: "DELETE" });
+        await syncFromSupabase();
+      } else {
+        state.retailSales = (state.retailSales || []).filter(r => r.id !== id);
+        saveState();
+        render(false);
+      }
       showToast("Penjualan dihapus");
     }
 
@@ -1745,10 +1767,15 @@
       showToast("Layanan dihapus");
     }
 
-    function deleteRetailItem(id) {
-      state.retailItems = state.retailItems.filter(r => r.id !== id);
-      saveState();
-      render(false);
+    async function deleteRetailItem(id) {
+      if (isSupabaseActive()) {
+        await supaFetch(`retail_items?id=eq.${id}`, { method: "DELETE" });
+        await syncFromSupabase();
+      } else {
+        state.retailItems = state.retailItems.filter(r => r.id !== id);
+        saveState();
+        render(false);
+      }
       showToast("Item dihapus");
     }
 
@@ -1850,14 +1877,20 @@
       `);
     }
 
-    function submitRetailItem() {
+    async function submitRetailItem() {
       const name = document.getElementById("rtName").value.trim();
       const price = parseInt(document.getElementById("rtPrice").value, 10) || 0;
       const category = document.getElementById("rtCat").value;
       if (!name || price <= 0) return alert("Nama & harga wajib diisi");
-      state.retailItems.push({ id: "rt_" + Date.now(), name, price, category });
-      saveState();
-      render(false);
+      const payload = { name, price, category };
+      if (isSupabaseActive()) {
+        await supaFetch("retail_items", { method: "POST", body: JSON.stringify(payload) });
+        await syncFromSupabase();
+      } else {
+        state.retailItems.push({ id: "rt_" + Date.now(), ...payload });
+        saveState();
+        render(false);
+      }
       closeModal();
       showToast("Item ditambahkan!");
     }

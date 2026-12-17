@@ -17,9 +17,9 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // Konfigurasi Supabase (ganti dengan URL & Anon Key project Supabase milikmu)
-        buildConfigField("String", "SUPABASE_URL", "\"https://YOUR_PROJECT_ID.supabase.co\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"YOUR_SUPABASE_ANON_KEY\"")
+        // Konfigurasi Supabase (terhubung ke database pusat)
+        buildConfigField("String", "SUPABASE_URL", "\"https://favnnbzruorrqbvavqet.supabase.co\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_tJCtWNw49nicUnaWACITYg_PSmaHwma\"")
     }
 
     buildTypes {
