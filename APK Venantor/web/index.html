@@ -747,7 +747,7 @@
               <img src="logo.png" alt="" class="gl-slice gl-top" aria-hidden="true" />
               <img src="logo.png" alt="" class="gl-slice gl-bottom" aria-hidden="true" />
             </div>
-            <span class="tag-pill dark" style="width:fit-content;">Barber POS &bull; 55/45</span>
+            <span class="tag-pill dark" style="width:fit-content;">Barber POS &bull; 60/40 &bull; 55/45</span>
           </div>
 
           <nav class="menu-list">
@@ -792,8 +792,37 @@
   </div>
 
   <script>
-    const SALARY_RATE = 0.55; // 55% Kapster
-    const SHOP_RATE = 0.45;   // 45% Barber (Toko)
+    const BARBER_ORDER = ["ricki", "tewu", "jacky"];
+    function sortBarbers(list) {
+      return [...(list || [])]
+        .map(b => ({
+          ...b,
+          name: (b.name || "").trim().toLowerCase() === "ricky" ? "Ricki" : b.name
+        }))
+        .sort((a, b) => {
+          const ia = BARBER_ORDER.indexOf((a.name || "").toLowerCase().trim());
+          const ib = BARBER_ORDER.indexOf((b.name || "").toLowerCase().trim());
+          return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+        });
+    }
+
+    const TREATMENT_NAMES = ["perming", "hairlight", "fullcolour", "full colour", "cornrow"];
+    function isCornrowService(serviceName) {
+      return (serviceName || "").toLowerCase().trim().includes("cornrow");
+    }
+    function isTreatmentService(serviceName) {
+      const n = (serviceName || "").toLowerCase().trim();
+      return TREATMENT_NAMES.some(t => n.includes(t));
+    }
+    function getSplitRates(serviceName) {
+      if (isCornrowService(serviceName)) {
+        return { shopRate: 0.50, salaryRate: 0.50, type: "Cornrow" };
+      }
+      if (isTreatmentService(serviceName)) {
+        return { shopRate: 0.55, salaryRate: 0.45, type: "Treatment" };
+      }
+      return { shopRate: 0.40, salaryRate: 0.60, type: "Cukur" };
+    }
 
     const DEFAULT_DATA = {
       barbers: [
@@ -832,7 +861,7 @@
 
     const TAB_TITLES = {
       kasir: "Kasir",
-      keuangan: "Keuangan (55/45)",
+      keuangan: "Keuangan (Admin)",
       rekap: "Rekap Laporan",
       barbers: "Kelola 3 Kapster",
       services: "Daftar Menu & Harga"
@@ -929,7 +958,9 @@
 
     function loadState() {
       const saved = localStorage.getItem("venantor_tablet_v4");
-      return saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(DEFAULT_DATA));
+      const data = saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(DEFAULT_DATA));
+      data.barbers = sortBarbers(data.barbers);
+      return data;
     }
 
     function saveState() {
@@ -1006,7 +1037,7 @@
           supaFetch("retail_items?select=*&order=created_at.asc"),
           supaFetch("retail_sales?select=*&order=created_at.desc")
         ]);
-        state.barbers = barbers;
+        state.barbers = sortBarbers(barbers);
         state.services = services;
         state.bookings = bookings;
         state.retailItems = retailItems;
@@ -1033,15 +1064,35 @@
     }
 
     function getStats() {
-      const completed = getCompletedBookings();
-      const omzetCukur = completed.reduce((s, b) => s + Number(b.service_price ?? b.total_price ?? 0), 0);
-      const totalGaji = omzetCukur * SALARY_RATE;
-      const tokoDariCukur = omzetCukur * SHOP_RATE;
+      const todayStr = getTodayDateStr();
+      const completed = getCompletedBookings().filter(b => b.booking_date === todayStr);
+      const cukurList = completed.filter(b => !isTreatmentService(b.service_name));
+      const treatmentList = completed.filter(b => isTreatmentService(b.service_name));
 
-      let omzetProduct = (state.retailSales || [])
+      const cukurCount = cukurList.length;
+      const omzetCukur = cukurList.reduce((s, b) => s + Number(b.service_price ?? b.total_price ?? 0), 0);
+      const gajiCukur = omzetCukur * 0.60;
+      const tokoCukur = omzetCukur * 0.40;
+
+      const treatmentCount = treatmentList.length;
+      const omzetTreatment = treatmentList.reduce((s, b) => s + Number(b.service_price ?? b.total_price ?? 0), 0);
+      let gajiTreatment = 0;
+      let tokoTreatment = 0;
+      treatmentList.forEach(b => {
+        const svcPrice = Number(b.service_price ?? b.total_price ?? 0);
+        const { shopRate, salaryRate } = getSplitRates(b.service_name);
+        gajiTreatment += svcPrice * salaryRate;
+        tokoTreatment += svcPrice * shopRate;
+      });
+
+      const totalGaji = gajiCukur + gajiTreatment;
+      const tokoDariCukur = tokoCukur + tokoTreatment;
+
+      const todayRetail = (state.retailSales || []).filter(r => r.date === todayStr);
+      let omzetProduct = todayRetail
         .filter(r => r.category === "Product")
         .reduce((s, r) => s + Number(r.price || 0), 0);
-      let omzetMinum = (state.retailSales || [])
+      let omzetMinum = todayRetail
         .filter(r => r.category === "Minum")
         .reduce((s, r) => s + Number(r.price || 0), 0);
 
@@ -1060,22 +1111,51 @@
 
       const omzetRetail = omzetProduct + omzetMinum;
       const totalMasukToko = tokoDariCukur + omzetRetail;
-      const totalOmzetSemua = omzetCukur + omzetRetail;
+      const totalOmzetSemua = omzetCukur + omzetTreatment + omzetRetail;
       const totalCuts = completed.length;
 
       const barberStats = state.barbers.map(b => {
-        const cuts = completed.filter(tx => tx.barber_id === b.id || tx.barber_name === b.name);
-        const omzet = cuts.reduce((s, tx) => s + Number(tx.service_price ?? tx.total_price ?? 0), 0);
+        const allTx = completed.filter(tx => tx.barber_id === b.id || tx.barber_name === b.name);
+        const bCukur = allTx.filter(tx => !isTreatmentService(tx.service_name));
+        const bTreat = allTx.filter(tx => isTreatmentService(tx.service_name));
+
+        const bOmzetCukur = bCukur.reduce((s, tx) => s + Number(tx.service_price ?? tx.total_price ?? 0), 0);
+        const bGajiCukur = bOmzetCukur * 0.60;
+        const bTokoCukur = bOmzetCukur * 0.40;
+
+        const bOmzetTreat = bTreat.reduce((s, tx) => s + Number(tx.service_price ?? tx.total_price ?? 0), 0);
+        let bGajiTreat = 0;
+        let bTokoTreat = 0;
+        bTreat.forEach(tx => {
+          const svcPrice = Number(tx.service_price ?? tx.total_price ?? 0);
+          const { shopRate, salaryRate } = getSplitRates(tx.service_name);
+          bGajiTreat += svcPrice * salaryRate;
+          bTokoTreat += svcPrice * shopRate;
+        });
+
         return {
           barber: b,
-          count: cuts.length,
-          omzet,
-          gaji: omzet * SALARY_RATE,
-          toko: omzet * SHOP_RATE
+          count: allTx.length,
+          cukurCount: bCukur.length,
+          omzetCukur: bOmzetCukur,
+          gajiCukur: bGajiCukur,
+          tokoCukur: bTokoCukur,
+          treatmentCount: bTreat.length,
+          omzetTreatment: bOmzetTreat,
+          gajiTreatment: bGajiTreat,
+          tokoTreatment: bTokoTreat,
+          omzet: bOmzetCukur + bOmzetTreat,
+          gaji: bGajiCukur + bGajiTreat,
+          toko: bTokoCukur + bTokoTreat
         };
       });
 
-      return { completed, omzetCukur, totalGaji, tokoDariCukur, omzetProduct, omzetMinum, omzetRetail, totalMasukToko, totalOmzetSemua, totalCuts, barberStats };
+      return {
+        completed,
+        cukurCount, omzetCukur, gajiCukur, tokoCukur,
+        treatmentCount, omzetTreatment, gajiTreatment, tokoTreatment,
+        totalGaji, tokoDariCukur, omzetProduct, omzetMinum, omzetRetail, totalMasukToko, totalOmzetSemua, totalCuts, barberStats
+      };
     }
 
     function render(animate = false) {
@@ -1086,6 +1166,8 @@
 
       document.getElementById("connStatusTag").textContent = isSupabaseActive() ? "Live Supabase" : "Mode Tablet Lokal";
       document.getElementById("itSidebarActions").style.display = isITAdmin() ? "flex" : "none";
+      const keuanganBtn = document.querySelector('.menu-btn[data-tab="keuangan"]');
+      if (keuanganBtn) keuanganBtn.style.display = "flex";
 
       const el = document.getElementById("mainContent");
       if (animate) {
@@ -1145,7 +1227,6 @@
           <div class="panel">
             <div class="panel-title">
               <span>1. Layanan Cukur</span>
-              <span class="tag-pill dark">55% Kapster / 45% Barber</span>
             </div>
 
             <div>
@@ -1249,30 +1330,34 @@
     }
 
     function renderKeuangan(el) {
-      const { omzetCukur, totalGaji, tokoDariCukur, omzetProduct, omzetMinum, totalMasukToko, totalOmzetSemua, totalCuts, barberStats } = getStats();
+      const {
+        cukurCount, omzetCukur, gajiCukur, tokoCukur,
+        treatmentCount, omzetTreatment, gajiTreatment, tokoTreatment,
+        omzetProduct, omzetMinum, totalMasukToko, totalOmzetSemua, barberStats
+      } = getStats();
 
       el.innerHTML = `
         <div class="hero-manga">
           <div class="row-between">
             <div>
-              <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.6px;">Total Bersih Barber (45% Cukur + 100% Product + 100% Minum)</div>
+              <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.6px;">Total Bersih Barber (40% Cukur + 55% Treatment + 50% Cornrow + 100% Retail)</div>
               <div class="hero-amount">${formatRp(totalMasukToko)}</div>
             </div>
-            <span class="tag-pill dark">Omzet Total: ${formatRp(totalOmzetSemua)}</span>
+            <span class="tag-pill dark">Omzet Hari Ini: ${formatRp(totalOmzetSemua)}</span>
           </div>
 
           <div class="split-grid">
             <div class="split-box">
-              <div class="split-lbl">Omzet Cukur (${totalCuts} Kepala)</div>
+              <div class="split-lbl">Omzet Cukur (${cukurCount} Kepala)</div>
               <div class="split-val">${formatRp(omzetCukur)}</div>
             </div>
             <div class="split-box dark">
-              <div class="split-lbl">Kapster (55%)</div>
-              <div class="split-val">${formatRp(totalGaji)}</div>
+              <div class="split-lbl">Kapster Cukur (60%)</div>
+              <div class="split-val">${formatRp(gajiCukur)}</div>
             </div>
             <div class="split-box">
-              <div class="split-lbl">Barber (45%)</div>
-              <div class="split-val">${formatRp(tokoDariCukur)}</div>
+              <div class="split-lbl">Barber Cukur (40%)</div>
+              <div class="split-val">${formatRp(tokoCukur)}</div>
             </div>
             <div class="split-box">
               <div class="split-lbl">Product (100%)</div>
@@ -1283,11 +1368,20 @@
               <div class="split-val">${formatRp(omzetMinum)}</div>
             </div>
           </div>
+
+          <div class="split-grid" style="grid-template-columns: repeat(${Math.max(barberStats.length, 1)}, 1fr);">
+            ${barberStats.map(st => `
+              <div class="split-box">
+                <div class="split-lbl">Bagian ${st.barber.name}</div>
+                <div class="split-val">${formatRp(st.gaji)}</div>
+              </div>
+            `).join("")}
+          </div>
         </div>
 
         <div class="panel">
           <div class="panel-title">
-            <span>Rekap Kepala &amp; Bagi Hasil Per Kapster (55/45)</span>
+            <span>Rekap Kepala &amp; Bagi Hasil Per Kapster (Cukur 60/40 &bull; Treatment 45/55 &bull; Cornrow 50/50)</span>
             <span class="tag-pill">${state.barbers.length} Kapster</span>
           </div>
 
@@ -1296,22 +1390,30 @@
               <div class="barber-stat-card">
                 <div class="row-between">
                   <span style="font-size:16px;font-weight:800;">${st.barber.name}</span>
-                  <span class="tag-pill dark">${st.count} Kepala</span>
+                  <span class="tag-pill dark">${st.count} Layanan</span>
                 </div>
                 <div class="mini-row">
-                  <span>Jumlah Kepala</span>
-                  <span>${st.count} Kepala</span>
+                  <span>Cukur (${st.cukurCount} Kepala)</span>
+                  <span>${formatRp(st.omzetCukur)}</span>
                 </div>
-                <div class="mini-row">
-                  <span>Omzet Cukur</span>
-                  <span>${formatRp(st.omzet)}</span>
+                <div class="mini-row" style="opacity:0.85;">
+                  <span>Kapster 60% / Barber 40%</span>
+                  <span>${formatRp(st.gajiCukur)} / ${formatRp(st.tokoCukur)}</span>
                 </div>
-                <div class="mini-row" style="border-top:1.5px dashed rgba(0,0,0,0.2);padding-top:6px;">
-                  <span>Kapster (55%)</span>
+                <div class="mini-row" style="border-top:1.5px dashed rgba(0,0,0,0.16);padding-top:6px;">
+                  <span>Treatment (${st.treatmentCount}x)</span>
+                  <span>${formatRp(st.omzetTreatment)}</span>
+                </div>
+                <div class="mini-row" style="opacity:0.85;">
+                  <span>Kapster 45% / Barber 55% &bull; Cornrow 50% / 50%</span>
+                  <span>${formatRp(st.gajiTreatment)} / ${formatRp(st.tokoTreatment)}</span>
+                </div>
+                <div class="mini-row" style="border-top:1.5px solid rgba(0,0,0,0.22);padding-top:6px;">
+                  <span>Total Bagian Kapster</span>
                   <span style="font-weight:800;">${formatRp(st.gaji)}</span>
                 </div>
                 <div class="mini-row" style="opacity:0.82;">
-                  <span>Barber (45%)</span>
+                  <span>Total Bagian Barber</span>
                   <span>${formatRp(st.toko)}</span>
                 </div>
               </div>
@@ -1516,9 +1618,22 @@
       const productList = retailList.filter(r => r.category === "Product");
       const drinkList = retailList.filter(r => r.category === "Minum");
 
-      const totalCukurRekap = cutsList.reduce((s, b) => s + Number(b.service_price ?? b.total_price ?? 0), 0);
-      const totalGajiRekap = totalCukurRekap * SALARY_RATE;
-      const totalTokoCukurRekap = totalCukurRekap * SHOP_RATE;
+      const cukurOnlyList = cutsList.filter(b => !isTreatmentService(b.service_name));
+      const treatOnlyList = cutsList.filter(b => isTreatmentService(b.service_name));
+      const totalCukurRekap = cukurOnlyList.reduce((s, b) => s + Number(b.service_price ?? b.total_price ?? 0), 0);
+      const totalGajiCukurRekap = totalCukurRekap * 0.60;
+      const totalTokoCukurRekap = totalCukurRekap * 0.40;
+
+      const totalTreatRekap = treatOnlyList.reduce((s, b) => s + Number(b.service_price ?? b.total_price ?? 0), 0);
+      let totalGajiTreatRekap = 0;
+      let totalTokoTreatRekap = 0;
+      treatOnlyList.forEach(b => {
+        const svcPrice = Number(b.service_price ?? b.total_price ?? 0);
+        const { shopRate, salaryRate } = getSplitRates(b.service_name);
+        totalGajiTreatRekap += svcPrice * salaryRate;
+        totalTokoTreatRekap += svcPrice * shopRate;
+      });
+
       const totalProductRekap = productList.reduce((s, r) => s + Number(r.price || 0), 0);
       const totalMinumRekap = drinkList.reduce((s, r) => s + Number(r.price || 0), 0);
       const totalAddonRekap = cutsList.reduce((s, b) => s + Number(b.addon_price || 0), 0);
@@ -1536,12 +1651,12 @@
 
           <div class="split-grid" style="padding-top:10px;border-top:1.5px dashed rgba(0,0,0,0.2);">
             <div class="split-box">
-              <div class="split-lbl">Omzet Cukur (${cutsList.length} Kepala)</div>
+              <div class="split-lbl">Cukur (${cukurOnlyList.length} Kepala)</div>
               <div class="split-val">${formatRp(totalCukurRekap)}</div>
             </div>
             <div class="split-box dark">
-              <div class="split-lbl">Kapster (55%)</div>
-              <div class="split-val">${formatRp(totalGajiRekap)}</div>
+              <div class="split-lbl">Kapster Cukur (60%)</div>
+              <div class="split-val">${formatRp(totalGajiCukurRekap)}</div>
             </div>
             <div class="split-box">
               <div class="split-lbl">Product (100%)</div>
@@ -1553,7 +1668,22 @@
             </div>
             <div class="split-box">
               <div class="split-lbl">Total Barber</div>
-              <div class="split-val">${formatRp(totalTokoCukurRekap + totalProductRekap + totalMinumRekap + totalAddonRekap)}</div>
+              <div class="split-val">${formatRp(totalTokoCukurRekap + totalTokoTreatRekap + totalProductRekap + totalMinumRekap + totalAddonRekap)}</div>
+            </div>
+          </div>
+
+          <div class="split-grid" style="grid-template-columns: repeat(3, 1fr); padding-top:10px; border-top:1.5px dashed rgba(0,0,0,0.2);">
+            <div class="split-box">
+              <div class="split-lbl">Treatment (${treatOnlyList.length}x)</div>
+              <div class="split-val">${formatRp(totalTreatRekap)}</div>
+            </div>
+            <div class="split-box dark">
+              <div class="split-lbl">Kapster Treatment (45% / Cornrow 50%)</div>
+              <div class="split-val">${formatRp(totalGajiTreatRekap)}</div>
+            </div>
+            <div class="split-box">
+              <div class="split-lbl">Barber Treatment (55% / Cornrow 50%)</div>
+              <div class="split-val">${formatRp(totalTokoTreatRekap)}</div>
             </div>
           </div>
         </div>
@@ -1576,6 +1706,8 @@
               : cutsList.map(tx => {
                 const comboLabel = tx.addons_label ? `${tx.service_name} + ${tx.addons_label}` : tx.service_name;
                 const svcPrice = Number(tx.service_price ?? tx.total_price ?? 0);
+                const { salaryRate } = getSplitRates(tx.service_name);
+                const salaryPct = Math.round(salaryRate * 100);
                 return `
                   <div class="tx-item">
                     <div class="tx-info">
@@ -1586,7 +1718,7 @@
                       ${tx.proof_image ? `<button class="btn-sm" onclick="openProofModal('${tx.id}', 'booking')">Bukti</button>` : ""}
                       <div style="text-align:right;">
                         <div class="tx-price">${formatRp(tx.total_price)}</div>
-                        <div style="font-size:11px;color:var(--muted);font-weight:600;white-space:nowrap;">Kapster 55%: ${formatRp(svcPrice * SALARY_RATE)}</div>
+                        <div style="font-size:11px;color:var(--muted);font-weight:600;white-space:nowrap;">Kapster ${salaryPct}%: ${formatRp(svcPrice * salaryRate)}</div>
                       </div>
                       ${isITAdmin() ? `<button class="btn-sm" onclick="deleteBooking('${tx.id}')">Hapus</button>` : ""}
                     </div>
@@ -1666,8 +1798,14 @@
       const periodLabel = rekapShowAllDates ? "Semua Tanggal" : rekapDateFilter;
 
       const omzetCukur = cuts.reduce((s, c) => s + Number(c.service_price ?? c.total_price ?? 0), 0);
-      const totalGaji = Math.round(omzetCukur * SALARY_RATE);
-      const tokoCukur = Math.round(omzetCukur * SHOP_RATE);
+      let totalGaji = 0;
+      let tokoCukur = 0;
+      cuts.forEach(c => {
+        const svcPrice = Number(c.service_price ?? c.total_price ?? 0);
+        const { shopRate, salaryRate } = getSplitRates(c.service_name);
+        totalGaji += Math.round(svcPrice * salaryRate);
+        tokoCukur += Math.round(svcPrice * shopRate);
+      });
       const addonOmzet = cuts.reduce((s, c) => s + Number(c.addon_price || 0), 0);
       const retailStandalone = retails.reduce((s, r) => s + Number(r.price || 0), 0);
       const totalRetail = addonOmzet + retailStandalone;
@@ -1676,13 +1814,21 @@
       const barberRows = state.barbers.map(b => {
         const bCuts = cuts.filter(tx => tx.barber_id === b.id || tx.barber_name === b.name);
         const bOmzet = bCuts.reduce((s, tx) => s + Number(tx.service_price ?? tx.total_price ?? 0), 0);
+        let bGaji = 0;
+        let bToko = 0;
+        bCuts.forEach(tx => {
+          const svcPrice = Number(tx.service_price ?? tx.total_price ?? 0);
+          const { shopRate, salaryRate } = getSplitRates(tx.service_name);
+          bGaji += Math.round(svcPrice * salaryRate);
+          bToko += Math.round(svcPrice * shopRate);
+        });
         return `
           <tr>
             <td>${b.name}</td>
             <td style="text-align:center;">${bCuts.length} Kepala</td>
             <td style="text-align:right;">${formatRp(bOmzet)}</td>
-            <td style="text-align:right;font-weight:bold;">${formatRp(bOmzet * SALARY_RATE)}</td>
-            <td style="text-align:right;">${formatRp(bOmzet * SHOP_RATE)}</td>
+            <td style="text-align:right;font-weight:bold;">${formatRp(bGaji)}</td>
+            <td style="text-align:right;">${formatRp(bToko)}</td>
           </tr>
         `;
       }).join("");
@@ -1692,6 +1838,7 @@
         : cuts.map((c, idx) => {
           const svcPrice = Number(c.service_price ?? c.total_price ?? 0);
           const addonPrice = Number(c.addon_price || 0);
+          const { shopRate, salaryRate } = getSplitRates(c.service_name);
           const item = c.addons_label ? `${c.service_name} + ${c.addons_label}` : c.service_name;
           return `
             <tr>
@@ -1703,8 +1850,8 @@
               <td>${c.customer_name}</td>
               <td style="text-align:center;">${c.payment_method || "Tunai"}</td>
               <td style="text-align:right;">${formatRp(c.total_price)}</td>
-              <td style="text-align:right;">${formatRp(svcPrice * SALARY_RATE)}</td>
-              <td style="text-align:right;">${formatRp(svcPrice * SHOP_RATE + addonPrice)}</td>
+              <td style="text-align:right;">${formatRp(svcPrice * salaryRate)}</td>
+              <td style="text-align:right;">${formatRp(svcPrice * shopRate + addonPrice)}</td>
             </tr>
           `;
         }).join("");
@@ -1740,11 +1887,11 @@
           <h2>LAPORAN REKAP VENATOR HAIR STUDIO (${periodLabel})</h2>
 
           <table>
-            <thead><tr><th colspan="2">RINGKASAN KEUANGAN (55% KAPSTER / 45% BARBER)</th></tr></thead>
+            <thead><tr><th colspan="2">RINGKASAN KEUANGAN (CUKUR 60/40 &bull; TREATMENT 45/55 &bull; CORNROW 50/50)</th></tr></thead>
             <tbody>
-              <tr><td>Total Omzet Cukur (${cuts.length} Kepala)</td><td style="text-align:right;font-weight:bold;">${formatRp(omzetCukur)}</td></tr>
-              <tr><td>Total Kapster (55%)</td><td style="text-align:right;font-weight:bold;">${formatRp(totalGaji)}</td></tr>
-              <tr><td>Bagian Barber dari Cukur (45%)</td><td style="text-align:right;">${formatRp(tokoCukur)}</td></tr>
+              <tr><td>Total Omzet Layanan (${cuts.length} Kepala)</td><td style="text-align:right;font-weight:bold;">${formatRp(omzetCukur)}</td></tr>
+              <tr><td>Total Kapster (60% Cukur / 45% Treatment / 50% Cornrow)</td><td style="text-align:right;font-weight:bold;">${formatRp(totalGaji)}</td></tr>
+              <tr><td>Bagian Barber dari Layanan (40% Cukur / 55% Treatment / 50% Cornrow)</td><td style="text-align:right;">${formatRp(tokoCukur)}</td></tr>
               <tr><td>Total Penjualan Product &amp; Minum (100% Barber)</td><td style="text-align:right;">${formatRp(totalRetail)}</td></tr>
               <tr class="section"><td>TOTAL BERSIH BARBER</td><td style="text-align:right;">${formatRp(totalMasukToko)}</td></tr>
             </tbody>
@@ -1755,9 +1902,9 @@
               <tr>
                 <th>Kapster</th>
                 <th style="text-align:center;">Jumlah Kepala</th>
-                <th style="text-align:right;">Omzet Cukur</th>
-                <th style="text-align:right;">Kapster (55%)</th>
-                <th style="text-align:right;">Barber (45%)</th>
+                <th style="text-align:right;">Omzet Layanan</th>
+                <th style="text-align:right;">Kapster (60%/45%/50%)</th>
+                <th style="text-align:right;">Barber (40%/55%/50%)</th>
               </tr>
             </thead>
             <tbody>${barberRows}</tbody>
@@ -1774,8 +1921,8 @@
                 <th>Pelanggan</th>
                 <th style="text-align:center;">Pembayaran</th>
                 <th style="text-align:right;">Total</th>
-                <th style="text-align:right;">Kapster 55%</th>
-                <th style="text-align:right;">Barber 45% + Retail</th>
+                <th style="text-align:right;">Kapster 60%/45%/50%</th>
+                <th style="text-align:right;">Barber 40%/55%/50% + Retail</th>
               </tr>
             </thead>
             <tbody>${cutRows}</tbody>
