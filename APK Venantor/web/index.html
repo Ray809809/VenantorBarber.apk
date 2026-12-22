@@ -1155,11 +1155,14 @@
     let rekapShowAllDates = false;
 
     const DEFAULT_SUPABASE = {
-      url: "https://favnnbzruorrqbvavqet.supabase.co",
-      key: "sb_publishable_tJCtWNw49nicUnaWACITYg_PSmaHwma"
+      url: "https://ndzeuvuifoixobcglnfj.supabase.co",
+      key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5kemV1dnVpZm9peG9iY2dsbmZqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc5MzY4ODcsImV4cCI6MjExMzUxMjg4N30.LV6fmx8aoQmQSDpHqPsa-yjud9Q9HB7nroplUIKilG4"
     };
     let supabaseConfig = JSON.parse(localStorage.getItem("venantor_supabase") || JSON.stringify(DEFAULT_SUPABASE));
-    if (!supabaseConfig.url || !supabaseConfig.key) supabaseConfig = { ...DEFAULT_SUPABASE };
+    if (!supabaseConfig.url || !supabaseConfig.key || supabaseConfig.url.includes("favnnbzruorrqbvavqet")) {
+      supabaseConfig = { ...DEFAULT_SUPABASE };
+      localStorage.setItem("venantor_supabase", JSON.stringify(supabaseConfig));
+    }
     let toastTimer = null;
 
     function toggleDrawer(open) {
@@ -1188,10 +1191,10 @@
     });
 
     setInterval(() => {
-      if (currentRole && isSupabaseActive()) {
+      if (currentRole && isSupabaseActive() && !document.hidden) {
         syncFromSupabase(true);
       }
-    }, 5000);
+    }, 30000);
 
     function isITAdmin() { return currentRole === "it"; }
 
@@ -1315,7 +1318,8 @@
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 10000);
       try {
-        const res = await fetch(`${supabaseConfig.url.replace(/\/$/, "")}/rest/v1/${path}`, {
+        const cleanBaseUrl = supabaseConfig.url.replace(/\/rest\/v1\/?$/i, "").replace(/\/$/, "");
+        const res = await fetch(`${cleanBaseUrl}/rest/v1/${path}`, {
           ...options,
           headers,
           signal: controller.signal
@@ -1334,22 +1338,28 @@
         const [barbers, services, bookings, retailItems, retailSales] = await Promise.all([
           supaFetch("barbers?select=*&order=created_at.asc"),
           supaFetch("services?select=*&order=created_at.asc"),
-          supaFetch("bookings?select=*&order=created_at.desc"),
+          supaFetch("bookings?select=id,customer_name,customer_phone,barber_id,service_id,barber_name,service_name,addons_label,service_price,addon_price,total_price,payment_method,booking_date,booking_time,status,notes,created_at&order=created_at.desc&limit=250"),
           supaFetch("retail_items?select=*&order=created_at.asc"),
-          supaFetch("retail_sales?select=*&order=created_at.desc")
+          supaFetch("retail_sales?select=id,item_name,category,price,payment_method,date,time,created_at&order=created_at.desc&limit=250")
         ]);
+        const oldProofMap = {};
+        (state.bookings || []).forEach(b => { if (b.proof_image) oldProofMap["b_" + b.id] = b.proof_image; });
+        (state.retailSales || []).forEach(r => { if (r.proof_image) oldProofMap["r_" + r.id] = r.proof_image; });
         state.barbers = sortBarbers(barbers);
         state.services = services;
-        state.bookings = bookings;
+        state.bookings = (bookings || []).map(b => oldProofMap["b_" + b.id] ? { ...b, proof_image: oldProofMap["b_" + b.id] } : b);
         state.retailItems = applyRetailStock(retailItems);
-        state.retailSales = retailSales;
+        state.retailSales = (retailSales || []).map(r => oldProofMap["r_" + r.id] ? { ...r, proof_image: oldProofMap["r_" + r.id] } : r);
         saveState();
         render(!silent);
+        const connTag = document.getElementById("connStatusTag");
+        if (connTag) connTag.textContent = "Live Supabase";
         if (!silent) showToast("Sync Supabase OK!");
       } catch (err) {
+        const connTag = document.getElementById("connStatusTag");
+        if (connTag) connTag.textContent = "Offline / Data Lokal";
         if (!silent) {
           render(false);
-          showToast("Koneksi lambat, pakai data lokal");
         }
       }
     }
@@ -1809,14 +1819,14 @@
     function captureQrisPhoto() {
       const video = document.getElementById("qrisCamVideo");
       if (!video || !video.videoWidth) return showToast("Kamera belum siap...");
-      const maxW = 960;
+      const maxW = 640;
       const scale = Math.min(1, maxW / video.videoWidth);
       const canvas = document.createElement("canvas");
       canvas.width = Math.round(video.videoWidth * scale);
       canvas.height = Math.round(video.videoHeight * scale);
       const ctx = canvas.getContext("2d");
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      qrisProofDataUrl = canvas.toDataURL("image/jpeg", 0.78);
+      qrisProofDataUrl = canvas.toDataURL("image/jpeg", 0.65);
       stopQrisCamera();
       closeModal();
       render(false);
@@ -1835,15 +1845,29 @@
       reader.readAsDataURL(file);
     }
 
-    function openProofModal(id, type) {
+    async function openProofModal(id, type) {
       const item = type === "booking"
         ? state.bookings.find(b => b.id === id)
         : (state.retailSales || []).find(r => r.id === id);
-      if (!item || !item.proof_image) return;
+      if (!item) return;
+      let proof = item.proof_image || "";
+      if (!proof && isSupabaseActive()) {
+        showToast("Memuat bukti TF...");
+        try {
+          const table = type === "booking" ? "bookings" : "retail_sales";
+          const rows = await supaFetch(`${table}?id=eq.${id}&select=proof_image`);
+          if (Array.isArray(rows) && rows[0]?.proof_image) {
+            proof = rows[0].proof_image;
+            item.proof_image = proof;
+            saveState();
+          }
+        } catch (_) { }
+      }
+      if (!proof) return showToast("Belum ada foto bukti TF");
       openModal(`
         <h2 style="font-size:16px;font-weight:800;text-transform:uppercase;">Bukti Transfer QRIS</h2>
         <div style="font-size:12px;color:var(--muted);">${type === "booking" ? `${item.barber_name} • ${item.service_name}` : item.item_name} — ${formatRp(item.total_price ?? item.price)}</div>
-        <img src="${item.proof_image}" style="width:100%;max-height:360px;object-fit:contain;border:2px solid var(--black);border-radius:14px;" />
+        <img src="${proof}" style="width:100%;max-height:360px;object-fit:contain;border:2px solid var(--black);border-radius:14px;" />
         <button class="cta-btn" style="padding:10px;" onclick="closeModal()">Tutup</button>
       `);
     }
@@ -2106,7 +2130,7 @@
                       <div class="tx-sub">${tx.customer_name} &bull; ${tx.booking_date} ${tx.booking_time} &bull; ${tx.payment_method || "Tunai"}</div>
                     </div>
                     <div class="tx-right">
-                      ${tx.proof_image ? `<button class="btn-sm" onclick="openProofModal('${tx.id}', 'booking')">Bukti</button>` : ""}
+                      ${(tx.proof_image || tx.payment_method === "QRIS") ? `<button class="btn-sm" onclick="openProofModal('${tx.id}', 'booking')">Bukti</button>` : ""}
                       <div style="text-align:right;">
                         <div class="tx-price">${formatRp(tx.total_price)}</div>
                         <div style="font-size:11px;color:var(--muted);font-weight:600;white-space:nowrap;">Kapster ${salaryPct}%: ${formatRp(svcPrice * salaryRate)}</div>
@@ -2136,7 +2160,7 @@
                       <div class="tx-sub">${rs.date} ${rs.time} &bull; ${rs.payment_method || "Tunai"}</div>
                     </div>
                     <div class="tx-right">
-                      ${rs.proof_image ? `<button class="btn-sm" onclick="openProofModal('${rs.id}', 'retail')">Bukti</button>` : ""}
+                      ${(rs.proof_image || rs.payment_method === "QRIS") ? `<button class="btn-sm" onclick="openProofModal('${rs.id}', 'retail')">Bukti</button>` : ""}
                       <span class="tx-price">${formatRp(rs.price)}</span>
                       ${isITAdmin() ? `<button class="btn-sm" onclick="deleteRetailSale('${rs.id}')">Hapus</button>` : ""}
                     </div>
@@ -2160,7 +2184,7 @@
                       <div class="tx-sub">${rs.date} ${rs.time} &bull; ${rs.payment_method || "Tunai"}</div>
                     </div>
                     <div class="tx-right">
-                      ${rs.proof_image ? `<button class="btn-sm" onclick="openProofModal('${rs.id}', 'retail')">Bukti</button>` : ""}
+                      ${(rs.proof_image || rs.payment_method === "QRIS") ? `<button class="btn-sm" onclick="openProofModal('${rs.id}', 'retail')">Bukti</button>` : ""}
                       <span class="tx-price">${formatRp(rs.price)}</span>
                       ${isITAdmin() ? `<button class="btn-sm" onclick="deleteRetailSale('${rs.id}')">Hapus</button>` : ""}
                     </div>
