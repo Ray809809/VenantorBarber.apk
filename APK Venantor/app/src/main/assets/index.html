@@ -28,6 +28,7 @@
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
       text-rendering: optimizeLegibility;
+      touch-action: manipulation;
     }
 
     body {
@@ -1077,9 +1078,9 @@
 
     const DEFAULT_DATA = {
       barbers: [
-        { id: "b1", name: "Rizky", specialty: "Haircut & Perming", phone: "081234567890", is_active: true, rating: 4.9 },
-        { id: "b2", name: "Dimas", specialty: "Haircut & Colour", phone: "081298765432", is_active: true, rating: 4.8 },
-        { id: "b3", name: "Bagas", specialty: "Cornrow & Styling", phone: "081355566677", is_active: true, rating: 4.7 }
+        { id: "b1", name: "Ricki", specialty: "Haircut", phone: "081234567890", is_active: true, rating: 4.9 },
+        { id: "b2", name: "Tewu", specialty: "Haircut", phone: "081298765432", is_active: true, rating: 4.8 },
+        { id: "b3", name: "Jacky", specialty: "Haircut", phone: "081355566677", is_active: true, rating: 4.7 }
       ],
       services: [
         { id: "s1", name: "Haircut", price: 25000, duration_minutes: 30 },
@@ -1228,25 +1229,27 @@
       });
     }
 
-    async function persistItemStock(itemId, newStock) {
+    function persistItemStock(itemId, newStock) {
       const clamped = Math.max(0, Number(newStock || 0));
       const item = (state.retailItems || []).find(r => r.id === itemId);
       if (item) item.stock = clamped;
       saveLocalStockMap(state.retailItems);
       saveState();
       if (isSupabaseActive()) {
-        try {
-          await supaFetch(`retail_items?id=eq.${itemId}`, {
-            method: "PATCH",
-            body: JSON.stringify({ stock: clamped })
-          });
-        } catch (_) { }
+        supaFetch(`retail_items?id=eq.${itemId}`, {
+          method: "PATCH",
+          body: JSON.stringify({ stock: clamped })
+        }).catch(() => { });
       }
     }
 
     function loadState() {
       const saved = localStorage.getItem("venantor_tablet_v4");
       const data = saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(DEFAULT_DATA));
+      const names = (data.barbers || []).map(b => (b.name || "").toLowerCase());
+      if (names.includes("rizky") && names.includes("dimas") && names.includes("bagas")) {
+        data.barbers = JSON.parse(JSON.stringify(DEFAULT_DATA.barbers));
+      }
       data.barbers = sortBarbers(data.barbers);
       data.retailItems = applyRetailStock(data.retailItems);
       return data;
@@ -1309,13 +1312,20 @@
       if (supabaseConfig.key.startsWith("eyJ")) {
         headers["Authorization"] = `Bearer ${supabaseConfig.key}`;
       }
-      const res = await fetch(`${supabaseConfig.url.replace(/\/$/, "")}/rest/v1/${path}`, {
-        ...options,
-        headers
-      });
-      if (!res.ok) throw new Error(await res.text());
-      if (res.status === 204) return [];
-      return res.json();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      try {
+        const res = await fetch(`${supabaseConfig.url.replace(/\/$/, "")}/rest/v1/${path}`, {
+          ...options,
+          headers,
+          signal: controller.signal
+        });
+        if (!res.ok) throw new Error(await res.text());
+        if (res.status === 204) return [];
+        return res.json();
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
     async function syncFromSupabase(silent = false) {
@@ -1333,10 +1343,14 @@
         state.bookings = bookings;
         state.retailItems = applyRetailStock(retailItems);
         state.retailSales = retailSales;
+        saveState();
         render(!silent);
         if (!silent) showToast("Sync Supabase OK!");
       } catch (err) {
-        if (!silent) alert("Gagal terhubung ke Supabase: " + err.message);
+        if (!silent) {
+          render(false);
+          showToast("Koneksi lambat, pakai data lokal");
+        }
       }
     }
 
@@ -1616,10 +1630,13 @@
                     <div style="font-size:11px;color:var(--muted);">Kamera / Galeri</div>
                   </div>
                 </div>
-                <label class="btn-sm" style="cursor:pointer;">
-                  ${qrisProofDataUrl ? "Ganti" : "Foto"}
-                  <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="handleQrisUpload(event)" />
-                </label>
+                <div style="display:flex;gap:6px;flex-shrink:0;">
+                  <button type="button" class="btn-sm" style="background:var(--black);color:var(--white);" onclick="openQrisCameraModal()">Kamera</button>
+                  <label class="btn-sm" style="cursor:pointer;">
+                    Galeri
+                    <input type="file" accept="image/*" style="display:none;" onchange="handleQrisUpload(event)" />
+                  </label>
+                </div>
               </div>
             ` : ""}
 
@@ -1752,6 +1769,60 @@
       render(false);
     }
 
+    let qrisCameraStream = null;
+
+    function stopQrisCamera() {
+      if (qrisCameraStream) {
+        qrisCameraStream.getTracks().forEach(t => t.stop());
+        qrisCameraStream = null;
+      }
+    }
+
+    async function openQrisCameraModal() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return showToast("Kamera tidak didukung, pakai Galeri");
+      }
+      openModal(`
+        <h2 style="font-size:17px;font-weight:800;text-transform:uppercase;">Foto Bukti QRIS</h2>
+        <div style="position:relative;width:100%;background:#111;border:2px solid var(--black);border-radius:14px;overflow:hidden;">
+          <video id="qrisCamVideo" autoplay playsinline muted style="width:100%;max-height:320px;object-fit:cover;display:block;"></video>
+        </div>
+        <div class="row-between" style="gap:8px;margin-top:4px;">
+          <button type="button" class="pill-btn" style="flex:1;" onclick="stopQrisCamera();closeModal();">Batal</button>
+          <button type="button" class="cta-btn" style="flex:2;padding:11px;" onclick="captureQrisPhoto()">Jepret Foto</button>
+        </div>
+      `);
+      try {
+        qrisCameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false
+        });
+        const video = document.getElementById("qrisCamVideo");
+        if (video) video.srcObject = qrisCameraStream;
+      } catch (err) {
+        stopQrisCamera();
+        closeModal();
+        showToast("Izin kamera ditolak, gunakan Galeri");
+      }
+    }
+
+    function captureQrisPhoto() {
+      const video = document.getElementById("qrisCamVideo");
+      if (!video || !video.videoWidth) return showToast("Kamera belum siap...");
+      const maxW = 960;
+      const scale = Math.min(1, maxW / video.videoWidth);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      qrisProofDataUrl = canvas.toDataURL("image/jpeg", 0.78);
+      stopQrisCamera();
+      closeModal();
+      render(false);
+      showToast("Foto bukti QRIS siap!");
+    }
+
     function handleQrisUpload(event) {
       const file = event.target.files?.[0];
       if (!file) return;
@@ -1823,20 +1894,22 @@
           notes: addons_label ? `Nyukur + ${addons_label}` : "Input Kasir"
         };
 
-        if (isSupabaseActive()) {
-          await supaFetch("bookings", { method: "POST", body: JSON.stringify(payload) });
-          for (const r of retails) {
-            await persistItemStock(r.id, Math.max(0, Number(r.stock ?? 0) - r.qty));
-          }
-          await syncFromSupabase();
-        } else {
-          state.bookings.unshift({ id: "bk_" + Date.now(), ...payload });
-          for (const r of retails) {
-            await persistItemStock(r.id, Math.max(0, Number(r.stock ?? 0) - r.qty));
-          }
-          saveState();
-        }
+        const tempId = "bk_" + Date.now();
+        state.bookings.unshift({ id: tempId, ...payload });
+        retails.forEach(r => persistItemStock(r.id, Math.max(0, Number(r.stock ?? 0) - r.qty)));
+        saveState();
         showToast(`${barber.name}: +${formatRp(total_price)}!`);
+
+        if (isSupabaseActive()) {
+          supaFetch("bookings", { method: "POST", body: JSON.stringify(payload) })
+            .then(rows => {
+              if (Array.isArray(rows) && rows[0]?.id) {
+                const target = state.bookings.find(b => b.id === tempId);
+                if (target) { target.id = rows[0].id; saveState(); }
+              }
+            })
+            .catch(() => { });
+        }
       } else {
         // Pisahkan pencatatan Product dan Minum agar kolom Rekap Product & Rekap Minum selalu terpisah rapi
         const productGroup = retails.filter(r => r.category === "Product");
@@ -1865,24 +1938,28 @@
           });
         }
 
-        if (isSupabaseActive()) {
-          for (const p of payloads) {
-            await supaFetch("retail_sales", { method: "POST", body: JSON.stringify(p) });
-          }
-          for (const r of retails) {
-            await persistItemStock(r.id, Math.max(0, Number(r.stock ?? 0) - r.qty));
-          }
-          await syncFromSupabase();
-        } else {
-          state.retailSales = state.retailSales || [];
-          payloads.forEach(p => state.retailSales.unshift({ id: "rs_" + Date.now() + Math.random(), ...p }));
-          for (const r of retails) {
-            await persistItemStock(r.id, Math.max(0, Number(r.stock ?? 0) - r.qty));
-          }
-          saveState();
-        }
         const totalAll = payloads.reduce((s, p) => s + p.price, 0);
+        state.retailSales = state.retailSales || [];
+        const tempIds = payloads.map(p => {
+          const tid = "rs_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+          state.retailSales.unshift({ id: tid, ...p });
+          return { tid, payload: p };
+        });
+        retails.forEach(r => persistItemStock(r.id, Math.max(0, Number(r.stock ?? 0) - r.qty)));
+        saveState();
         showToast(`Tercatat: +${formatRp(totalAll)}!`);
+
+        if (isSupabaseActive()) {
+          Promise.all(tempIds.map(({ tid, payload }) =>
+            supaFetch("retail_sales", { method: "POST", body: JSON.stringify(payload) })
+              .then(rows => {
+                if (Array.isArray(rows) && rows[0]?.id) {
+                  const target = state.retailSales.find(r => r.id === tid);
+                  if (target) target.id = rows[0].id;
+                }
+              })
+          )).then(() => saveState()).catch(() => { });
+        }
       }
 
       selectedBarberId = "";
@@ -1893,28 +1970,24 @@
       render(false);
     }
 
-    async function deleteRetailSale(id) {
-      if (isSupabaseActive()) {
-        await supaFetch(`retail_sales?id=eq.${id}`, { method: "DELETE" });
-        await syncFromSupabase();
-      } else {
-        state.retailSales = (state.retailSales || []).filter(r => r.id !== id);
-        saveState();
-        render(false);
-      }
+    function deleteRetailSale(id) {
+      state.retailSales = (state.retailSales || []).filter(r => r.id !== id);
+      saveState();
+      render(false);
       showToast("Penjualan dihapus");
+      if (isSupabaseActive() && !String(id).startsWith("rs_")) {
+        supaFetch(`retail_sales?id=eq.${id}`, { method: "DELETE" }).catch(() => { });
+      }
     }
 
-    async function deleteBooking(id) {
-      if (isSupabaseActive()) {
-        await supaFetch(`bookings?id=eq.${id}`, { method: "DELETE" });
-        await syncFromSupabase();
-      } else {
-        state.bookings = state.bookings.filter(b => b.id !== id);
-        saveState();
-        render(false);
-      }
+    function deleteBooking(id) {
+      state.bookings = state.bookings.filter(b => b.id !== id);
+      saveState();
+      render(false);
       showToast("Transaksi dihapus");
+      if (isSupabaseActive() && !String(id).startsWith("bk_")) {
+        supaFetch(`bookings?id=eq.${id}`, { method: "DELETE" }).catch(() => { });
+      }
     }
 
     function renderRekap(el) {
@@ -2424,7 +2497,7 @@
       updateRestockPreview();
     }
 
-    async function submitRestock() {
+    function submitRestock() {
       const itemId = document.getElementById("rsItemSelect").value;
       const qty = parseInt(document.getElementById("rsAddQty").value, 10) || 0;
       if (!itemId || qty <= 0) return alert("Jumlah minimal 1!");
@@ -2432,60 +2505,52 @@
       if (!item) return;
       const curStock = Math.max(0, Number(item.stock ?? 0));
       const newStock = rsAction === "sub" ? Math.max(0, curStock - qty) : curStock + qty;
-      await persistItemStock(itemId, newStock);
+      persistItemStock(itemId, newStock);
       closeModal();
       render(false);
       const sign = rsAction === "sub" ? "-" : "+";
       showToast(`${item.name} ${sign}${qty} (Stok: ${newStock})`);
     }
 
-    async function toggleBarber(id, is_active) {
-      if (isSupabaseActive()) {
-        await supaFetch(`barbers?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ is_active }) });
-        await syncFromSupabase();
-      } else {
-        const item = state.barbers.find(b => b.id === id);
-        if (item) item.is_active = is_active;
-        saveState();
-        render(false);
-      }
+    function toggleBarber(id, is_active) {
+      const item = state.barbers.find(b => b.id === id);
+      if (item) item.is_active = is_active;
+      saveState();
+      render(false);
       showToast(is_active ? "Kapster Aktif" : "Kapster Off-Duty");
+      if (isSupabaseActive()) {
+        supaFetch(`barbers?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ is_active }) }).catch(() => { });
+      }
     }
 
-    async function deleteBarber(id) {
-      if (isSupabaseActive()) {
-        await supaFetch(`barbers?id=eq.${id}`, { method: "DELETE" });
-        await syncFromSupabase();
-      } else {
-        state.barbers = state.barbers.filter(b => b.id !== id);
-        saveState();
-        render(false);
-      }
+    function deleteBarber(id) {
+      state.barbers = state.barbers.filter(b => b.id !== id);
+      saveState();
+      render(false);
       showToast("Kapster dihapus");
+      if (isSupabaseActive()) {
+        supaFetch(`barbers?id=eq.${id}`, { method: "DELETE" }).catch(() => { });
+      }
     }
 
-    async function deleteService(id) {
-      if (isSupabaseActive()) {
-        await supaFetch(`services?id=eq.${id}`, { method: "DELETE" });
-        await syncFromSupabase();
-      } else {
-        state.services = state.services.filter(s => s.id !== id);
-        saveState();
-        render(false);
-      }
+    function deleteService(id) {
+      state.services = state.services.filter(s => s.id !== id);
+      saveState();
+      render(false);
       showToast("Layanan dihapus");
+      if (isSupabaseActive()) {
+        supaFetch(`services?id=eq.${id}`, { method: "DELETE" }).catch(() => { });
+      }
     }
 
-    async function deleteRetailItem(id) {
-      if (isSupabaseActive()) {
-        await supaFetch(`retail_items?id=eq.${id}`, { method: "DELETE" });
-        await syncFromSupabase();
-      } else {
-        state.retailItems = state.retailItems.filter(r => r.id !== id);
-        saveState();
-        render(false);
-      }
+    function deleteRetailItem(id) {
+      state.retailItems = state.retailItems.filter(r => r.id !== id);
+      saveState();
+      render(false);
       showToast("Item dihapus");
+      if (isSupabaseActive()) {
+        supaFetch(`retail_items?id=eq.${id}`, { method: "DELETE" }).catch(() => { });
+      }
     }
 
     function openModal(html) {
@@ -2494,6 +2559,7 @@
     }
 
     function closeModal() {
+      stopQrisCamera();
       if (!currentRole) return;
       document.getElementById("sheetBackdrop").classList.remove("open");
     }
