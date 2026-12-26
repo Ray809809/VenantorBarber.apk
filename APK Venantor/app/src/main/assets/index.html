@@ -1146,7 +1146,7 @@
     let currentTab = "kasir";
     let state = loadState();
     let selectedBarberId = "";
-    let selectedServiceId = "";
+    let selectedServiceQty = {}; // { serviceId: count }
     let selectedRetailQty = {}; // { itemId: count }
     let selectedPaymentMethod = "";
     let qrisProofDataUrl = "";
@@ -1284,7 +1284,7 @@
       state.bookings = [];
       state.retailSales = [];
       selectedBarberId = "";
-      selectedServiceId = "";
+      selectedServiceQty = {};
       selectedRetailQty = {};
       selectedPaymentMethod = "";
       qrisProofDataUrl = "";
@@ -1332,9 +1332,58 @@
       }
     }
 
+    function isUuid(val) {
+      return typeof val === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+    }
+
+    function loadSyncQueue() {
+      try { return JSON.parse(localStorage.getItem("venantor_sync_queue") || "[]"); }
+      catch (_) { return []; }
+    }
+
+    function saveSyncQueue(q) {
+      localStorage.setItem("venantor_sync_queue", JSON.stringify(q));
+    }
+
+    function enqueueSync(table, tempId, payload) {
+      const q = loadSyncQueue();
+      q.push({ table, tempId, payload });
+      saveSyncQueue(q);
+    }
+
+    async function flushSyncQueue() {
+      if (!isSupabaseActive()) return;
+      const q = loadSyncQueue();
+      if (q.length === 0) return;
+      const remaining = [];
+      for (const item of q) {
+        try {
+          const rows = await supaFetch(item.table, { method: "POST", body: JSON.stringify(item.payload) });
+          if (Array.isArray(rows) && rows[0]?.id) {
+            if (item.table === "bookings") {
+              const target = (state.bookings || []).find(b => b.id === item.tempId);
+              if (target) target.id = rows[0].id;
+            } else if (item.table === "retail_sales") {
+              const target = (state.retailSales || []).find(r => r.id === item.tempId);
+              if (target) target.id = rows[0].id;
+            }
+          }
+        } catch (err) {
+          remaining.push(item);
+        }
+      }
+      saveSyncQueue(remaining);
+      if (remaining.length < q.length) saveState();
+    }
+
+    let knownBookingIds = new Set();
+    let knownRetailIds = new Set();
+    let hasInitialSync = false;
+
     async function syncFromSupabase(silent = false) {
       if (!isSupabaseActive()) return;
       try {
+        await flushSyncQueue();
         const [barbers, services, bookings, retailItems, retailSales] = await Promise.all([
           supaFetch("barbers?select=*&order=created_at.asc"),
           supaFetch("services?select=*&order=created_at.asc"),
@@ -1345,15 +1394,47 @@
         const oldProofMap = {};
         (state.bookings || []).forEach(b => { if (b.proof_image) oldProofMap["b_" + b.id] = b.proof_image; });
         (state.retailSales || []).forEach(r => { if (r.proof_image) oldProofMap["r_" + r.id] = r.proof_image; });
+
+        const pendingBookings = (state.bookings || []).filter(b => String(b.id).startsWith("bk_"));
+        const pendingRetails = (state.retailSales || []).filter(r => String(r.id).startsWith("rs_"));
+
+        const incomingBookings = (bookings || []).map(b => oldProofMap["b_" + b.id] ? { ...b, proof_image: oldProofMap["b_" + b.id] } : b);
+        const incomingRetails = (retailSales || []).map(r => oldProofMap["r_" + r.id] ? { ...r, proof_image: oldProofMap["r_" + r.id] } : r);
+
+        if (hasInitialSync && currentRole) {
+          const newBookings = incomingBookings.filter(b => !knownBookingIds.has(b.id));
+          const newRetails = incomingRetails.filter(r => !knownRetailIds.has(r.id));
+          if (newBookings.length > 0) {
+            const latest = newBookings[0];
+            showToast(`Transaksi Baru: ${latest.barber_name} • ${latest.service_name} (${formatRp(latest.total_price)})`);
+          } else if (newRetails.length > 0) {
+            const latest = newRetails[0];
+            showToast(`Penjualan Baru: ${latest.item_name} (${formatRp(latest.price)})`);
+          }
+        }
+
+        knownBookingIds = new Set(incomingBookings.map(b => b.id));
+        knownRetailIds = new Set(incomingRetails.map(r => r.id));
+        hasInitialSync = true;
+
         state.barbers = sortBarbers(barbers);
         state.services = services;
-        state.bookings = (bookings || []).map(b => oldProofMap["b_" + b.id] ? { ...b, proof_image: oldProofMap["b_" + b.id] } : b);
+        state.bookings = [
+          ...pendingBookings,
+          ...incomingBookings
+        ];
         state.retailItems = applyRetailStock(retailItems);
-        state.retailSales = (retailSales || []).map(r => oldProofMap["r_" + r.id] ? { ...r, proof_image: oldProofMap["r_" + r.id] } : r);
+        state.retailSales = [
+          ...pendingRetails,
+          ...incomingRetails
+        ];
         saveState();
-        render(!silent);
+        const modalOpen = document.getElementById("sheetBackdrop")?.classList.contains("open");
+        if (!silent || (currentTab !== "kasir" && !modalOpen)) {
+          render(!silent);
+        }
         const connTag = document.getElementById("connStatusTag");
-        if (connTag) connTag.textContent = "Live Supabase";
+        if (connTag) connTag.textContent = loadSyncQueue().length > 0 ? "Menunggu Sinyal Sync..." : "Live Supabase";
         if (!silent) showToast("Sync Supabase OK!");
       } catch (err) {
         const connTag = document.getElementById("connStatusTag");
@@ -1379,8 +1460,7 @@
     }
 
     function getStats() {
-      const todayStr = getBusinessDateStr();
-      const completed = getCompletedBookings().filter(b => b.booking_date === todayStr);
+      const completed = getCompletedBookings();
       const cukurList = completed.filter(b => !isTreatmentService(b.service_name));
       const treatmentList = completed.filter(b => isTreatmentService(b.service_name));
 
@@ -1403,7 +1483,7 @@
       const totalGaji = gajiCukur + gajiTreatment;
       const tokoDariCukur = tokoCukur + tokoTreatment;
 
-      const todayRetail = (state.retailSales || []).filter(r => r.date === todayStr);
+      const todayRetail = state.retailSales || [];
       let omzetProduct = todayRetail
         .filter(r => r.category === "Product")
         .reduce((s, r) => s + Number(r.price || 0), 0);
@@ -1520,15 +1600,44 @@
       }).join("");
     }
 
+    function renderServiceQtyGrid(services) {
+      return services.map(s => {
+        const qty = selectedServiceQty[s.id] || 0;
+        if (isTreatmentService(s.name)) {
+          return `
+            <button class="pick-btn ${qty > 0 ? "selected" : ""}" onclick="toggleSingleService('${s.id}')">
+              <span class="pick-title">${s.name}</span>
+              <span class="pick-sub">${formatRp(s.price)}</span>
+            </button>
+          `;
+        }
+        return `
+          <div class="qty-card ${qty > 0 ? "has-qty" : ""}">
+            <div>
+              <div class="pick-title">${s.name}</div>
+              <div class="pick-sub">${formatRp(s.price)}</div>
+            </div>
+            <div class="qty-controls">
+              <button type="button" class="qty-btn" onclick="changeServiceQty('${s.id}', -1)">-</button>
+              <span class="qty-num">${qty}</span>
+              <button type="button" class="qty-btn" onclick="changeServiceQty('${s.id}', 1)">+</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
     function renderKasir(el) {
       const selectedBarber = state.barbers.find(b => b.id === selectedBarberId);
-      const selectedService = state.services.find(s => s.id === selectedServiceId);
+      const selectedServices = state.services
+        .map(s => ({ ...s, qty: selectedServiceQty[s.id] || 0 }))
+        .filter(s => s.qty > 0);
 
       const selectedRetails = state.retailItems
         .map(item => ({ ...item, qty: selectedRetailQty[item.id] || 0 }))
         .filter(item => item.qty > 0);
 
-      const serviceTotal = selectedService ? selectedService.price : 0;
+      const serviceTotal = selectedServices.reduce((s, svc) => s + (svc.price * svc.qty), 0);
       const retailTotal = selectedRetails.reduce((s, a) => s + (a.price * a.qty), 0);
       const grandTotal = serviceTotal + retailTotal;
 
@@ -1536,7 +1645,10 @@
       const drinks = state.retailItems.filter(i => i.category === "Minum");
 
       const summaryItems = [];
-      if (selectedService) summaryItems.push(`${selectedService.name} (${selectedBarber ? selectedBarber.name : "Pilih kapster!"})`);
+      if (selectedServices.length > 0) {
+        const svcLabel = selectedServices.map(s => s.qty > 1 ? `${s.qty}x ${s.name}` : s.name).join(" + ");
+        summaryItems.push(`${svcLabel} (${selectedBarber ? selectedBarber.name : "Pilih kapster!"})`);
+      }
       selectedRetails.forEach(r => summaryItems.push(r.qty > 1 ? `${r.qty}x ${r.name}` : r.name));
 
       el.innerHTML = `
@@ -1562,12 +1674,7 @@
             <div>
               <div style="font-size:11px;font-weight:800;text-transform:uppercase;margin-bottom:6px;">Pilih Layanan</div>
               <div class="service-grid">
-                ${state.services.map(s => `
-                  <button class="pick-btn ${selectedServiceId === s.id ? "selected" : ""}" onclick="pickService('${s.id}')">
-                    <span class="pick-title">${s.name}</span>
-                    <span class="pick-sub">${formatRp(s.price)}</span>
-                  </button>
-                `).join("")}
+                ${renderServiceQtyGrid(state.services)}
               </div>
             </div>
           </div>
@@ -1641,9 +1748,8 @@
                   </div>
                 </div>
                 <div style="display:flex;gap:6px;flex-shrink:0;">
-                  <button type="button" class="btn-sm" style="background:var(--black);color:var(--white);" onclick="openQrisCameraModal()">Kamera</button>
-                  <label class="btn-sm" style="cursor:pointer;">
-                    Galeri
+                  <label class="btn-sm" style="background:var(--black);color:var(--white);cursor:pointer;">
+                    ${qrisProofDataUrl ? "Ganti Foto" : "Pilih Galeri"}
                     <input type="file" accept="image/*" style="display:none;" onchange="handleQrisUpload(event)" />
                   </label>
                 </div>
@@ -1755,8 +1861,16 @@
       render(false);
     }
 
-    function pickService(id) {
-      selectedServiceId = selectedServiceId === id ? "" : id;
+    function toggleSingleService(id) {
+      if (selectedServiceQty[id]) delete selectedServiceQty[id];
+      else selectedServiceQty[id] = 1;
+      render(false);
+    }
+
+    function changeServiceQty(id, delta) {
+      const next = Math.max(0, (selectedServiceQty[id] || 0) + delta);
+      if (next === 0) delete selectedServiceQty[id];
+      else selectedServiceQty[id] = next;
       render(false);
     }
 
@@ -1779,68 +1893,34 @@
       render(false);
     }
 
-    let qrisCameraStream = null;
-
-    function stopQrisCamera() {
-      if (qrisCameraStream) {
-        qrisCameraStream.getTracks().forEach(t => t.stop());
-        qrisCameraStream = null;
-      }
-    }
-
-    async function openQrisCameraModal() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        return showToast("Kamera tidak didukung, pakai Galeri");
-      }
-      openModal(`
-        <h2 style="font-size:17px;font-weight:800;text-transform:uppercase;">Foto Bukti QRIS</h2>
-        <div style="position:relative;width:100%;background:#111;border:2px solid var(--black);border-radius:14px;overflow:hidden;">
-          <video id="qrisCamVideo" autoplay playsinline muted style="width:100%;max-height:320px;object-fit:cover;display:block;"></video>
-        </div>
-        <div class="row-between" style="gap:8px;margin-top:4px;">
-          <button type="button" class="pill-btn" style="flex:1;" onclick="stopQrisCamera();closeModal();">Batal</button>
-          <button type="button" class="cta-btn" style="flex:2;padding:11px;" onclick="captureQrisPhoto()">Jepret Foto</button>
-        </div>
-      `);
-      try {
-        qrisCameraStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } },
-          audio: false
-        });
-        const video = document.getElementById("qrisCamVideo");
-        if (video) video.srcObject = qrisCameraStream;
-      } catch (err) {
-        stopQrisCamera();
-        closeModal();
-        showToast("Izin kamera ditolak, gunakan Galeri");
-      }
-    }
-
-    function captureQrisPhoto() {
-      const video = document.getElementById("qrisCamVideo");
-      if (!video || !video.videoWidth) return showToast("Kamera belum siap...");
-      const maxW = 640;
-      const scale = Math.min(1, maxW / video.videoWidth);
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(video.videoWidth * scale);
-      canvas.height = Math.round(video.videoHeight * scale);
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      qrisProofDataUrl = canvas.toDataURL("image/jpeg", 0.65);
-      stopQrisCamera();
-      closeModal();
-      render(false);
-      showToast("Foto bukti QRIS siap!");
-    }
-
     function handleQrisUpload(event) {
       const file = event.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
-        qrisProofDataUrl = reader.result;
-        render(false);
-        showToast("Foto bukti QRIS siap!");
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 900;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) { h = Math.round(h * (maxDim / w)); w = maxDim; }
+            else { w = Math.round(w * (maxDim / h)); h = maxDim; }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+          qrisProofDataUrl = canvas.toDataURL("image/jpeg", 0.72);
+          render(false);
+          showToast("Foto bukti QRIS siap!");
+        };
+        img.onerror = () => {
+          qrisProofDataUrl = reader.result;
+          render(false);
+          showToast("Foto bukti QRIS siap!");
+        };
+        img.src = reader.result;
       };
       reader.readAsDataURL(file);
     }
@@ -1874,15 +1954,17 @@
 
     async function submitTransaction() {
       const barber = state.barbers.find(b => b.id === selectedBarberId);
-      const service = state.services.find(s => s.id === selectedServiceId);
+      const selectedServices = state.services
+        .map(s => ({ ...s, qty: selectedServiceQty[s.id] || 0 }))
+        .filter(s => s.qty > 0);
       const retails = state.retailItems
         .map(item => ({ ...item, qty: selectedRetailQty[item.id] || 0 }))
         .filter(item => item.qty > 0);
 
-      if (!service && retails.length === 0) {
+      if (selectedServices.length === 0 && retails.length === 0) {
         return alert("Pilih layanan cukur, product, atau minum dulu!");
       }
-      if (service && !barber) {
+      if (selectedServices.length > 0 && !barber) {
         return alert("Pilih kapster untuk layanan cukur!");
       }
       if (!selectedPaymentMethod) {
@@ -1894,45 +1976,62 @@
       const timeStr = now.toTimeString().slice(0, 5);
       const customer_name = (document.getElementById("quickCustomer")?.value || "").trim() || "Walk-in";
 
-      if (service) {
+      if (selectedServices.length > 0) {
+        const expandedServices = [];
+        selectedServices.forEach(svc => {
+          for (let i = 0; i < svc.qty; i++) expandedServices.push(svc);
+        });
+
         const addons_label = retails.map(a => a.qty > 1 ? `${a.qty}x ${a.name}` : a.name).join(" + ");
         const addon_price = retails.reduce((s, a) => s + (a.price * a.qty), 0);
-        const total_price = service.price + addon_price;
+        const totalAllServices = expandedServices.reduce((s, svc) => s + svc.price, 0) + addon_price;
 
-        const payload = {
-          customer_name,
-          customer_phone: "",
-          barber_id: barber.id,
-          service_id: service.id,
-          barber_name: barber.name,
-          service_name: service.name,
-          addons_label,
-          service_price: service.price,
-          addon_price,
-          total_price,
-          payment_method: selectedPaymentMethod,
-          proof_image: selectedPaymentMethod === "QRIS" ? qrisProofDataUrl : "",
-          booking_date: dateStr,
-          booking_time: timeStr,
-          status: "completed",
-          notes: addons_label ? `Nyukur + ${addons_label}` : "Input Kasir"
-        };
-
-        const tempId = "bk_" + Date.now();
-        state.bookings.unshift({ id: tempId, ...payload });
         retails.forEach(r => persistItemStock(r.id, Math.max(0, Number(r.stock ?? 0) - r.qty)));
+
+        const createdItems = expandedServices.map((svc, idx) => {
+          const isFirst = idx === 0;
+          const itemAddonLabel = isFirst ? addons_label : "";
+          const itemAddonPrice = isFirst ? addon_price : 0;
+          const payload = {
+            customer_name,
+            customer_phone: "",
+            barber_id: isUuid(barber.id) ? barber.id : null,
+            service_id: isUuid(svc.id) ? svc.id : null,
+            barber_name: barber.name,
+            service_name: svc.name,
+            addons_label: itemAddonLabel,
+            service_price: svc.price,
+            addon_price: itemAddonPrice,
+            total_price: svc.price + itemAddonPrice,
+            payment_method: selectedPaymentMethod,
+            proof_image: selectedPaymentMethod === "QRIS" ? qrisProofDataUrl : "",
+            booking_date: dateStr,
+            booking_time: timeStr,
+            status: "completed",
+            notes: itemAddonLabel ? `Nyukur + ${itemAddonLabel}` : "Input Kasir"
+          };
+          const tempId = "bk_" + Date.now() + "_" + idx + "_" + Math.random().toString(36).slice(2, 5);
+          state.bookings.unshift({ id: tempId, ...payload });
+          return { tempId, payload };
+        });
+
         saveState();
-        showToast(`${barber.name}: +${formatRp(total_price)}!`);
+        showToast(`${barber.name} (${expandedServices.length}x): +${formatRp(totalAllServices)}!`);
 
         if (isSupabaseActive()) {
-          supaFetch("bookings", { method: "POST", body: JSON.stringify(payload) })
-            .then(rows => {
-              if (Array.isArray(rows) && rows[0]?.id) {
-                const target = state.bookings.find(b => b.id === tempId);
-                if (target) { target.id = rows[0].id; saveState(); }
-              }
-            })
-            .catch(() => { });
+          createdItems.forEach(({ tempId, payload }) => {
+            supaFetch("bookings", { method: "POST", body: JSON.stringify(payload) })
+              .then(rows => {
+                if (Array.isArray(rows) && rows[0]?.id) {
+                  const target = state.bookings.find(b => b.id === tempId);
+                  if (target) { target.id = rows[0].id; saveState(); }
+                }
+              })
+              .catch(() => {
+                enqueueSync("bookings", tempId, payload);
+                showToast("Tersimpan offline, akan auto-sync!");
+              });
+          });
         }
       } else {
         // Pisahkan pencatatan Product dan Minum agar kolom Rekap Product & Rekap Minum selalu terpisah rapi
@@ -1982,12 +2081,16 @@
                   if (target) target.id = rows[0].id;
                 }
               })
-          )).then(() => saveState()).catch(() => { });
+              .catch(() => {
+                enqueueSync("retail_sales", tid, payload);
+                showToast("Tersimpan offline, akan auto-sync!");
+              })
+          )).then(() => saveState());
         }
       }
 
       selectedBarberId = "";
-      selectedServiceId = "";
+      selectedServiceQty = {};
       selectedRetailQty = {};
       selectedPaymentMethod = "";
       qrisProofDataUrl = "";
